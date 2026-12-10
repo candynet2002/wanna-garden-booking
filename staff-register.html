@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ลงทะเบียนตั้งค่าบัญชีผู้ใช้งาน - Wanna Garden</title>
+    <link rel="stylesheet" href="shared/style.css">
+    <style>
+        body {
+            background: linear-gradient(135deg, #1b4332 0%, #2d6a4f 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            margin: 0;
+            font-family: 'Prompt', sans-serif;
+        }
+        .reg-card {
+            background: #ffffff;
+            width: 100%;
+            max-width: 440px;
+            border-radius: 16px;
+            padding: 28px 24px;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+            box-sizing: border-box;
+        }
+        .reg-header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        .reg-header h2 {
+            margin: 0 0 6px 0;
+            color: #1b4332;
+            font-size: 21px;
+        }
+        .reg-header p {
+            margin: 0;
+            color: #4b5563;
+            font-size: 13px;
+        }
+        .form-group {
+            margin-bottom: 14px;
+        }
+        .form-group label {
+            display: block;
+            font-size: 13px;
+            font-weight: 600;
+            color: #374151;
+            margin-bottom: 5px;
+        }
+        .form-group input {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid #d1d5db;
+            border-radius: 8px;
+            font-size: 14px;
+            box-sizing: border-box;
+        }
+        .form-group input:focus {
+            outline: none;
+            border-color: #1b4332;
+            box-shadow: 0 0 0 3px rgba(27, 67, 50, 0.12);
+        }
+        .hint-text {
+            font-size: 11.5px;
+            color: #6b7280;
+            margin-top: 4px;
+        }
+        .btn-submit {
+            width: 100%;
+            padding: 12px;
+            background: #1b4332;
+            color: #ffffff;
+            border: none;
+            border-radius: 8px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 6px;
+        }
+        .btn-submit:disabled {
+            background: #9ca3af;
+            cursor: not-allowed;
+        }
+        .status-box {
+            padding: 12px;
+            border-radius: 8px;
+            font-size: 13px;
+            margin-bottom: 14px;
+            display: none;
+            line-height: 1.5;
+        }
+        .status-error {
+            background: #fef2f2;
+            color: #b91c1c;
+            border: 1px solid #fecaca;
+        }
+        .status-success {
+            background: #ecfdf5;
+            color: #065f46;
+            border: 1px solid #a7f3d0;
+        }
+    </style>
+</head>
+<body>
+
+<div class="reg-card">
+    <div class="reg-header">
+        <h2>🌿 ตั้งค่าบัญชีผู้ใช้งานระบบ</h2>
+        <p id="resort-subtitle">วรรณา การ์เด้น รีสอร์ท (Wanna Garden)</p>
+    </div>
+
+    <div id="status-msg" class="status-box"></div>
+
+    <form id="register-form" onsubmit="submitStaffRegistration(event)">
+        <div class="form-group">
+            <label>อีเมลที่ได้รับคำเชิญ *</label>
+            <input type="email" id="reg-email" required placeholder="example@gmail.com">
+        </div>
+
+        <div class="form-group">
+            <label>รหัสยืนยัน 6 หลัก (จากในอีเมล) *</label>
+            <input type="text" id="reg-invite-code" required maxlength="6" placeholder="ตัวเลข 6 หลัก เช่น 482910">
+        </div>
+
+        <div class="form-group">
+            <label>ชื่อ-นามสกุล หรือ ชื่อเล่น (แสดงบนบิล/รายงาน) *</label>
+            <input type="text" id="reg-staff-name" required placeholder="เช่น พีรวัตร์ หรือ ดรุณี">
+        </div>
+
+        <div class="form-group">
+            <label>กำหนด User ID สำหรับเข้าสู่ระบบ *</label>
+            <input type="text" id="reg-user-id" required placeholder="เช่น peerawat หรือ krudee800" autocomplete="off">
+            <div class="hint-text">ภาษาอังกฤษหรือตัวเลข 3-25 ตัวอักษร (ห้ามเว้นวรรค)</div>
+        </div>
+
+        <div class="form-group">
+            <label>ตั้งรหัสผ่าน (Password) *</label>
+            <input type="password" id="reg-password" required minlength="4" placeholder="ตั้งรหัสผ่านอย่างน้อย 4 ตัวอักษร">
+        </div>
+
+        <div class="form-group">
+            <label>ยืนยันรหัสผ่านอีกครั้ง *</label>
+            <input type="password" id="reg-password-confirm" required minlength="4" placeholder="กรอกรหัสผ่านให้ตรงกัน">
+        </div>
+
+        <button type="submit" id="btn-reg-submit" class="btn-submit">✅ ยืนยันการตั้งค่าบัญชี</button>
+    </form>
+</div>
+
+<script src="shared/config.js"></script>
+<script>
+    window.addEventListener('DOMContentLoaded', () => {
+        const params = new URLSearchParams(window.location.search);
+        const emailParam = params.get('email');
+        if (emailParam) {
+            document.getElementById('reg-email').value = emailParam;
+        }
+        if (typeof WG_CONFIG !== 'undefined') {
+            const settings = WG_CONFIG.getSettings();
+            if (settings && (settings.resort_name_th || settings.resort_name)) {
+                document.getElementById('resort-subtitle').textContent = settings.resort_name_th || settings.resort_name;
+            }
+        }
+    });
+
+    function showMessage(text, isSuccess) {
+        const box = document.getElementById('status-msg');
+        box.textContent = text;
+        box.className = 'status-box ' + (isSuccess ? 'status-success' : 'status-error');
+        box.style.display = 'block';
+    }
+
+    async function submitStaffRegistration(e) {
+        e.preventDefault();
+        const email = document.getElementById('reg-email').value.trim();
+        const inviteCode = document.getElementById('reg-invite-code').value.trim();
+        const staffName = document.getElementById('reg-staff-name').value.trim();
+        const customUserId = document.getElementById('reg-user-id').value.trim();
+        const password = document.getElementById('reg-password').value;
+        const passwordConfirm = document.getElementById('reg-password-confirm').value;
+
+        if (password !== passwordConfirm) {
+            return showMessage('❌ รหัสผ่านทั้ง 2 ช่องไม่ตรงกัน กรุณาตรวจสอบอีกครั้ง', false);
+        }
+
+        const btn = document.getElementById('btn-reg-submit');
+        btn.disabled = true;
+        btn.textContent = '⏳ กำลังบันทึกข้อมูลและส่งอีเมลยืนยัน...';
+
+        try {
+            const apiUrl = (typeof WG_CONFIG !== 'undefined' && WG_CONFIG.API_URL) ? WG_CONFIG.API_URL : '';
+            if (!apiUrl) throw new Error('ไม่พบ API_URL ในไฟล์ shared/config.js');
+
+            const res = await fetch(apiUrl, {
+                method: 'POST',
+                body: JSON.stringify({
+                    action: 'COMPLETE_STAFF_SETUP',
+                    payload: {
+                        email: email,
+                        invite_code: inviteCode,
+                        staff_name: staffName,
+                        custom_user_id: customUserId,
+                        password: password
+                    }
+                })
+            });
+            const data = await res.json();
+
+            if (data.status === 'success') {
+                showMessage('✅ ' + data.message, true);
+                document.getElementById('register-form').style.display = 'none';
+            } else {
+                showMessage('❌ ' + (data.message || 'เกิดข้อผิดพลาดในการลงทะเบียน'), false);
+                btn.disabled = false;
+                btn.textContent = '✅ ยืนยันการตั้งค่าบัญชี';
+            }
+        } catch (err) {
+            showMessage('❌ เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ: ' + err.message, false);
+            btn.disabled = false;
+            btn.textContent = '✅ ยืนยันการตั้งค่าบัญชี';
+        }
+    }
+</script>
+</body>
+</html>
