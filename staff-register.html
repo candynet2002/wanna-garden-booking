@@ -190,11 +190,12 @@
         btn.textContent = '⏳ กำลังบันทึกข้อมูลและส่งอีเมลยืนยัน...';
 
         try {
-            const apiUrl = (typeof WG_CONFIG !== 'undefined' && WG_CONFIG.API_URL) ? WG_CONFIG.API_URL : '';
-            if (!apiUrl) throw new Error('ไม่พบ API_URL ในไฟล์ shared/config.js');
+            const apiUrl = (typeof WG_CONFIG !== 'undefined' && WG_CONFIG.GOOGLE_SCRIPT_URL) ? WG_CONFIG.GOOGLE_SCRIPT_URL : '';
+            if (!apiUrl) throw new Error('ไม่พบ GOOGLE_SCRIPT_URL ในไฟล์ shared/config.js');
 
             const res = await fetch(apiUrl, {
                 method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                 body: JSON.stringify({
                     action: 'COMPLETE_STAFF_SETUP',
                     payload: {
