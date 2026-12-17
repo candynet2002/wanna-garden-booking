@@ -1,34 +1,20 @@
 {
-  "name": "Wanna Garden Resort",
-  "short_name": "WannaApp",
-  "start_url": "./desktop-app/index.html",
+  "name": "Wanna Garden Resort - Wn Stay",
+  "short_name": "Wn Stay",
+  "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#1b4332",
+  "theme_color": "#16a34a",
   "icons": [
     {
       "src": "./WN-icon-192.png",
       "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "./WN-icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "maskable"
+      "type": "image/png"
     },
     {
       "src": "./WN-icon-512.png",
       "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "./WN-icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
+      "type": "image/png"
     }
   ]
 }
