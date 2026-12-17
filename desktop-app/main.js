@@ -1,0 +1,506 @@
+// wannaApp/desktop-app/main.js
+const { app, BrowserWindow, Menu, ipcMain, dialog } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const initSqlJs = require('sql.js');
+
+let mainWindow;
+let SQL = null;
+
+async function getSqlEngine() {
+    if (!SQL) {
+        SQL = await initSqlJs();
+    }
+    return SQL;
+}
+
+// เปิดหรือสร้างไฟล์ฐานข้อมูล WannaGarden_DB.sqlite พร้อมตารางสัมพันธ์ 3 ตารางหลัก
+async function openOrCreateSqliteDB(folderPath) {
+    const baseDir = folderPath || app.getPath('userData');
+    if (!fs.existsSync(baseDir)) fs.mkdirSync(baseDir, { recursive: true });
+    const sqlitePath = path.join(baseDir, 'WannaGarden_DB.sqlite');
+
+    const sqlEngine = await getSqlEngine();
+    let db;
+    if (fs.existsSync(sqlitePath)) {
+        const fileBuffer = fs.readFileSync(sqlitePath);
+        db = new sqlEngine.Database(fileBuffer);
+    } else {
+        db = new sqlEngine.Database();
+    }
+
+    // สร้างตารางความสัมพันธ์ (Primary Key & Foreign Key)
+    db.run(`
+        CREATE TABLE IF NOT EXISTS Customers (
+            Cus_ID TEXT PRIMARY KEY,
+            Cust_Name TEXT NOT NULL,
+            Cust_Address TEXT,
+            Cust_Phone TEXT,
+            Cust_Tax_ID TEXT,
+            Created_At TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS Bill_Headers (
+            Bill_NO TEXT PRIMARY KEY,
+            Cus_ID TEXT NOT NULL,
+            Booking_ID TEXT,
+            Bill_Type TEXT DEFAULT 'REAL',
+            Issue_Date TEXT,
+            Check_In TEXT,
+            Check_Out TEXT,
+            Nights INTEGER DEFAULT 1,
+            Auto_Remark TEXT,
+            Extra_Remark TEXT,
+            Net_Total REAL DEFAULT 0,
+            Issued_By TEXT,
+            Created_At TEXT,
+            FOREIGN KEY (Cus_ID) REFERENCES Customers(Cus_ID)
+        );
+
+        CREATE TABLE IF NOT EXISTS Bill_Details (
+            Detail_ID INTEGER PRIMARY KEY AUTOINCREMENT,
+            Bill_NO TEXT NOT NULL,
+            Item_No INTEGER,
+            Item_Name TEXT,
+            Qty_Nights INTEGER DEFAULT 1,
+            Unit_Price REAL DEFAULT 0,
+            Line_Total REAL DEFAULT 0,
+            FOREIGN KEY (Bill_NO) REFERENCES Bill_Headers(Bill_NO)
+        );
+    `);
+    // เพิ่มคอลัมน์ Discount ในตาราง Bill_Headers หากยังไม่มี (รองรับฐานข้อมูลเก่า)
+    try {
+        db.run("ALTER TABLE Bill_Headers ADD COLUMN Discount REAL DEFAULT 0;");
+    } catch (e) { /* มีคอลัมน์นี้อยู่แล้ว */ }
+
+    saveSqliteToFile(db, sqlitePath);
+    return { db, sqlitePath };
+}
+
+function createDailyBackupSnapshot(sourceFilePath, prefixName, extName) {
+    try {
+        if (!sourceFilePath || !fs.existsSync(sourceFilePath)) return;
+        const baseDir = path.dirname(sourceFilePath);
+        const dailyDir = path.join(baseDir, 'Daily_Backups');
+        if (!fs.existsSync(dailyDir)) fs.mkdirSync(dailyDir, { recursive: true });
+
+        const todayStr = new Date().toISOString().split('T')[0];
+        const backupFileName = `${prefixName}_${todayStr}${extName}`;
+        const backupFullPath = path.join(dailyDir, backupFileName);
+        fs.copyFileSync(sourceFilePath, backupFullPath);
+
+        // เก็บสำรองย้อนหลัง 14 วันล่าสุด
+        const files = fs.readdirSync(dailyDir)
+            .filter(f => f.startsWith(prefixName + '_') && f.endsWith(extName))
+            .sort();
+        while (files.length > 14) {
+            const oldestFile = files.shift();
+            fs.unlinkSync(path.join(dailyDir, oldestFile));
+        }
+    } catch (err) {
+        console.error('Daily backup snapshot warning:', err.message);
+    }
+}
+
+function saveSqliteToFile(db, sqlitePath) {
+    const data = db.export();
+    fs.writeFileSync(sqlitePath, Buffer.from(data));
+    createDailyBackupSnapshot(sqlitePath, 'WannaGarden_DB', '.sqlite');
+}
+
+
+function createMainWindow() {
+    Menu.setApplicationMenu(null);
+    const appIconPath = path.join(__dirname, 'WannaApp-Icon.ico');
+
+    mainWindow = new BrowserWindow({
+        width: 1280,
+        height: 820,
+        minWidth: 1024,
+        minHeight: 700,
+        title: 'Wn_stay_App - ระบบบริหารจัดการห้องพักและงานบริการ',
+        icon: appIconPath,
+        webPreferences: {
+            nodeIntegration: false,
+            contextIsolation: true,
+            preload: path.join(__dirname, 'preload.js')
+        }
+    });
+
+    mainWindow.loadFile(path.join(__dirname, 'index.html'));
+
+    // แก้ปัญหา Windows ล็อก Focus คีย์บอร์ดเวลาเปลี่ยนหน้าหรือปิดหน้าต่างย่อย
+    mainWindow.webContents.on('did-finish-load', () => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.focus();
+            mainWindow.webContents.focus();
+        }
+    });
+	mainWindow.on('focus', () => mainWindow.webContents.focus());
+    mainWindow.webContents.setWindowOpenHandler(() => {
+        return {
+            action: 'allow',
+            overrideBrowserWindowOptions: {
+                width: 960,
+                height: 780,
+                title: 'พิมพ์ใบจองและใบเสร็จรับเงิน - Wn_stay_App',
+                icon: appIconPath,
+                autoHideMenuBar: true,
+                webPreferences: {
+                    nodeIntegration: false,
+                    contextIsolation: true,
+                    preload: path.join(__dirname, 'preload.js')
+                }
+            }
+        };
+    });
+
+    mainWindow.on('closed', () => {
+        mainWindow = null;
+    });
+}
+
+// --- คำสั่งเดิม 1-4 ---
+ipcMain.handle('select-backup-folder', async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+        title: 'เลือกโฟลเดอร์สำหรับเก็บฐานข้อมูลและรูปสลิปในเครื่อง',
+        properties: ['openDirectory', 'createDirectory']
+    });
+    if (result.canceled || result.filePaths.length === 0) return null;
+    return result.filePaths[0];
+});
+
+ipcMain.handle('write-local-db', async (event, folderPath, dataObj) => {
+    try {
+        if (!folderPath) return { status: 'skip' };
+        if (!fs.existsSync(folderPath)) fs.mkdirSync(folderPath, { recursive: true });
+        const dbFilePath = path.join(folderPath, 'WannaGarden_Local_DB.json');
+        fs.writeFileSync(dbFilePath, JSON.stringify(dataObj, null, 2), 'utf8');
+        createDailyBackupSnapshot(dbFilePath, 'WannaGarden_Local_DB', '.json');
+        return { status: 'success', path: dbFilePath };
+    } catch (err) {
+        return { status: 'error', message: err.message };
+    }
+});
+
+
+ipcMain.handle('read-local-db', async (event, folderPath) => {
+    try {
+        if (!folderPath) return { status: 'not_found' };
+        const dbFilePath = path.join(folderPath, 'WannaGarden_Local_DB.json');
+        if (!fs.existsSync(dbFilePath)) return { status: 'not_found' };
+        const raw = fs.readFileSync(dbFilePath, 'utf8');
+        return { status: 'success', data: JSON.parse(raw) };
+    } catch (err) {
+        return { status: 'error', message: err.message };
+    }
+});
+
+ipcMain.handle('save-local-slip', async (event, folderPath, fileName, base64Data) => {
+    try {
+        if (!folderPath || !base64Data) return { status: 'skip' };
+        const slipDir = path.join(folderPath, 'Payment_Slips');
+        if (!fs.existsSync(slipDir)) fs.mkdirSync(slipDir, { recursive: true });
+        const cleanBase64 = base64Data.replace(/^data:image\/\w+;base64,/, '');
+        const filePath = path.join(slipDir, fileName);
+        fs.writeFileSync(filePath, Buffer.from(cleanBase64, 'base64'));
+        return { status: 'success', path: filePath };
+    } catch (err) {
+        return { status: 'error', message: err.message };
+    }
+});
+// --- คำสั่ง SQLite ใหม่: จัดการตาราง Customers, Bill_Headers, Bill_Details ---
+
+// ช่วยแปลงผลลัพธ์ SQL เป็น Array of Objects
+function queryAllRows(db, sql, params = []) {
+    const stmt = db.prepare(sql);
+    stmt.bind(params);
+    const rows = [];
+    while (stmt.step()) {
+        rows.push(stmt.getAsObject());
+    }
+    stmt.free();
+    return rows;
+}
+
+// 1. ซิงค์รายชื่อลูกค้าเก่าจากการจองเดิมเข้าสู่ตาราง Customers อัตโนมัติ
+ipcMain.handle('sql-init-and-sync', async (event, folderPath, seedReservations = []) => {
+    try {
+        const { db, sqlitePath } = await openOrCreateSqliteDB(folderPath);
+        for (const r of seedReservations) {
+            if (!r.cust_name || r.cust_name === '-') continue;
+            const existing = queryAllRows(db, 'SELECT Cus_ID FROM Customers WHERE LOWER(Cust_Name) = LOWER(?) LIMIT 1', [r.cust_name.trim()]);
+            if (existing.length === 0) {
+                const newCusId = 'C' + (new Date().getFullYear() + 543).toString().slice(-2) + String(Math.floor(10000 + Math.random() * 90000));
+                db.run(
+                    'INSERT INTO Customers (Cus_ID, Cust_Name, Cust_Address, Cust_Phone, Cust_Tax_ID, Created_At) VALUES (?, ?, ?, ?, ?, ?)',
+                    [newCusId, r.cust_name.trim(), r.cust_address || '', r.cust_phone || '', r.cust_tax_id || '', new Date().toISOString()]
+                );
+            }
+        }
+        saveSqliteToFile(db, sqlitePath);
+        db.close();
+        return { status: 'success', sqlitePath };
+    } catch (err) {
+        return { status: 'error', message: err.message };
+    }
+});
+
+// 2. ค้นหาลูกค้าจากตาราง Customers (พิมพ์ชื่อหรือเบอร์โทร)
+ipcMain.handle('sql-search-customers', async (event, folderPath, query) => {
+    try {
+        const { db } = await openOrCreateSqliteDB(folderPath);
+        const q = `%${(query || '').trim()}%`;
+        const rows = queryAllRows(
+            db,
+            'SELECT * FROM Customers WHERE Cust_Name LIKE ? OR Cust_Phone LIKE ? ORDER BY Cust_Name ASC LIMIT 15',
+            [q, q]
+        );
+        db.close();
+        return { status: 'success', data: rows };
+    } catch (err) {
+        return { status: 'error', message: err.message };
+    }
+});
+
+// 3. บันทึกหรืออัปเดตข้อมูลลูกค้าลงตาราง Customers และคืนค่า Cus_ID (Primary Key)
+ipcMain.handle('sql-upsert-customer', async (event, folderPath, custObj) => {
+    try {
+        const { db, sqlitePath } = await openOrCreateSqliteDB(folderPath);
+        const name = (custObj.name || 'ลูกค้าทั่วไป').trim();
+        let cusId = custObj.cus_id || '';
+
+        if (!cusId) {
+            const found = queryAllRows(db, 'SELECT Cus_ID FROM Customers WHERE LOWER(Cust_Name) = LOWER(?) LIMIT 1', [name]);
+            if (found.length > 0) cusId = found[0].Cus_ID;
+        }
+
+        if (cusId) {
+            db.run(
+                'UPDATE Customers SET Cust_Name = ?, Cust_Address = ?, Cust_Phone = ?, Cust_Tax_ID = ? WHERE Cus_ID = ?',
+                [name, custObj.address || '', custObj.phone || '', custObj.tax_id || '', cusId]
+            );
+        } else {
+            const countRow = queryAllRows(db, 'SELECT COUNT(*) as cnt FROM Customers');
+            const nextNum = (countRow[0]?.cnt || 0) + 1;
+            const yearShort = (new Date().getFullYear() + 543).toString().slice(-2);
+            cusId = `C${yearShort}${String(nextNum).padStart(5, '0')}`;
+
+            db.run(
+                'INSERT INTO Customers (Cus_ID, Cust_Name, Cust_Address, Cust_Phone, Cust_Tax_ID, Created_At) VALUES (?, ?, ?, ?, ?, ?)',
+                [cusId, name, custObj.address || '', custObj.phone || '', custObj.tax_id || '', new Date().toISOString()]
+            );
+        }
+
+        saveSqliteToFile(db, sqlitePath);
+        db.close();
+        return { status: 'success', cus_id: cusId };
+    } catch (err) {
+        return { status: 'error', message: err.message };
+    }
+});
+
+// 4. บันทึกหัวบิล (Bill_Headers) โยงกับ Cus_ID และรายการย่อย (Bill_Details) โยงกับ Bill_NO
+ipcMain.handle('sql-save-bill', async (event, folderPath, headerObj, detailsArr) => {
+    try {
+        const { db, sqlitePath } = await openOrCreateSqliteDB(folderPath);
+
+        db.run('DELETE FROM Bill_Details WHERE Bill_NO = ?', [headerObj.bill_no]);
+        db.run('DELETE FROM Bill_Headers WHERE Bill_NO = ?', [headerObj.bill_no]);
+
+        db.run(
+            `INSERT INTO Bill_Headers 
+            (Bill_NO, Cus_ID, Booking_ID, Bill_Type, Issue_Date, Check_In, Check_Out, Nights, Discount, Auto_Remark, Extra_Remark, Net_Total, Issued_By, Created_At)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+                headerObj.bill_no,
+                headerObj.cus_id,
+                headerObj.booking_id || '',
+                headerObj.bill_type || 'REAL',
+                headerObj.issue_date,
+                headerObj.check_in || '',
+                headerObj.check_out || '',
+                headerObj.nights || 1,
+                headerObj.discount || 0,
+                headerObj.auto_remark || '',
+                headerObj.extra_remark || '',
+                headerObj.net_total || 0,
+                headerObj.issued_by || '',
+                new Date().toISOString()
+            ]
+        );
+
+        detailsArr.forEach((item, idx) => {
+            db.run(
+                'INSERT INTO Bill_Details (Bill_NO, Item_No, Item_Name, Qty_Nights, Unit_Price, Line_Total) VALUES (?, ?, ?, ?, ?, ?)',
+                [headerObj.bill_no, idx + 1, item.name, item.nights || 1, item.unit_price || 0, item.line_total || 0]
+            );
+        });
+
+        saveSqliteToFile(db, sqlitePath);
+        db.close();
+        return { status: 'success' };
+    } catch (err) {
+        return { status: 'error', message: err.message };
+    }
+});
+
+// 5. ดึงข้อมูลบิลฉบับเต็ม (JOIN ตาราง Bill_Headers + Customers + Bill_Details ด้วย Bill_NO และ Cus_ID)
+ipcMain.handle('sql-get-bill-by-no', async (event, folderPath, billNo) => {
+    try {
+        const { db } = await openOrCreateSqliteDB(folderPath);
+        const headers = queryAllRows(
+            db,
+            `SELECT h.*, c.Cust_Name, c.Cust_Address, c.Cust_Phone, c.Cust_Tax_ID
+             FROM Bill_Headers h
+             LEFT JOIN Customers c ON h.Cus_ID = c.Cus_ID
+             WHERE h.Bill_NO = ?`,
+            [billNo]
+        );
+        const details = queryAllRows(
+            db,
+            'SELECT * FROM Bill_Details WHERE Bill_NO = ? ORDER BY Item_No ASC',
+            [billNo]
+        );
+        db.close();
+        if (headers.length === 0) return { status: 'not_found' };
+        return { status: 'success', header: headers[0], details };
+    } catch (err) {
+        return { status: 'error', message: err.message };
+    }
+});
+
+// 6. ดึงรายการบิลแยก (CLAIM) ทั้งหมดที่เคยออกไว้
+ipcMain.handle('sql-list-custom-bills', async (event, folderPath) => {
+    try {
+        const { db } = await openOrCreateSqliteDB(folderPath);
+        const rows = queryAllRows(
+            db,
+            `SELECT h.Bill_NO, h.Issue_Date, h.Net_Total, h.Cus_ID, c.Cust_Name
+             FROM Bill_Headers h
+             LEFT JOIN Customers c ON h.Cus_ID = c.Cus_ID
+             WHERE h.Bill_Type = 'CLAIM'
+             ORDER BY h.Created_At DESC`
+        );
+        db.close();
+        return { status: 'success', data: rows };
+    } catch (err) {
+        return { status: 'error', message: err.message };
+    }
+});
+// 7. นำเข้าฐานข้อมูลลูกค้าเก่าจำนวนมาก (Bulk Import) เข้าตาราง Customers
+ipcMain.handle('sql-import-customers-bulk', async (event, folderPath, customersArr = []) => {
+    try {
+        const { db, sqlitePath } = await openOrCreateSqliteDB(folderPath);
+        let inserted = 0;
+        let updated = 0;
+
+        for (const c of customersArr) {
+            const name = (c.name || '').trim();
+            if (!name || name === '-') continue;
+
+            const cusId = (c.cus_id || '').trim();
+            const addr = (c.address || '').trim();
+            const phone = (c.phone || '').trim();
+            const taxId = (c.tax_id || '').trim();
+
+            // เช็กว่ามีรหัสลูกค้าหรือชื่อลูกค้านี้อยู่แล้วหรือไม่
+            let existing = [];
+            if (cusId) {
+                existing = queryAllRows(db, 'SELECT Cus_ID FROM Customers WHERE Cus_ID = ? LIMIT 1', [cusId]);
+            }
+            if (existing.length === 0) {
+                existing = queryAllRows(db, 'SELECT Cus_ID FROM Customers WHERE LOWER(Cust_Name) = LOWER(?) LIMIT 1', [name]);
+            }
+
+            if (existing.length > 0) {
+                db.run(
+                    'UPDATE Customers SET Cust_Address = COALESCE(NULLIF(?, ""), Cust_Address), Cust_Phone = COALESCE(NULLIF(?, ""), Cust_Phone), Cust_Tax_ID = COALESCE(NULLIF(?, ""), Cust_Tax_ID) WHERE Cus_ID = ?',
+                    [addr, phone, taxId, existing[0].Cus_ID]
+                );
+                updated++;
+            } else {
+                const finalId = cusId || ('C' + (new Date().getFullYear() + 543).toString().slice(-2) + String(Math.floor(10000 + Math.random() * 90000)));
+                db.run(
+                    'INSERT INTO Customers (Cus_ID, Cust_Name, Cust_Address, Cust_Phone, Cust_Tax_ID, Created_At) VALUES (?, ?, ?, ?, ?, ?)',
+                    [finalId, name, addr, phone, taxId, new Date().toISOString()]
+                );
+                inserted++;
+            }
+        }
+
+        saveSqliteToFile(db, sqlitePath);
+        db.close();
+        return { status: 'success', inserted, updated };
+    } catch (err) {
+        return { status: 'error', message: err.message };
+    }
+});
+// 8. ลบลูกค้าออกจากตาราง Customers ใน SQLite
+ipcMain.handle('sql-delete-customer', async (event, folderPath, cusIdOrName) => {
+    try {
+        const { db, sqlitePath } = await openOrCreateSqliteDB(folderPath);
+        db.run('DELETE FROM Customers WHERE Cus_ID = ? OR LOWER(Cust_Name) = LOWER(?)', [cusIdOrName, cusIdOrName]);
+        saveSqliteToFile(db, sqlitePath);
+        db.close();
+        return { status: 'success' };
+    } catch (err) {
+        return { status: 'error', message: err.message };
+    }
+});
+
+// 9. สั่งพิมพ์บิลแบบอัตโนมัติ (Silent Print) ออกเครื่องพิมพ์เริ่มต้นของ Windows ทันที
+ipcMain.handle('silent-print-bill', async (event, billPayload) => {
+    return new Promise((resolve) => {
+        const printWin = new BrowserWindow({
+            width: 820,
+            height: 600,
+            show: false, // ซ่อนหน้าต่างไว้ด้านหลัง ไม่เด้งกวนใจ
+            webPreferences: {
+                nodeIntegration: false,
+                contextIsolation: true,
+                preload: path.join(__dirname, 'preload.js')
+            }
+        });
+
+        // ส่งข้อมูลบิลไปเตรียมพร้อมใน localStorage ก่อนเปิดหน้า billing.html
+        const targetId = billPayload.booking_id || '';
+        const docType = billPayload.doc_type || 'receipt';
+        const billJsonStr = JSON.stringify(billPayload);
+
+        printWin.loadFile(path.join(__dirname, 'billing.html'));
+
+        printWin.webContents.once('did-finish-load', async () => {
+            try {
+                await printWin.webContents.executeJavaScript(`
+                    localStorage.setItem('wg_remote_print_payload', ${JSON.stringify(billJsonStr)});
+                    localStorage.setItem('wg_print_target_booking_id', ${JSON.stringify(targetId)});
+                    localStorage.setItem('wg_print_target_doc_type', ${JSON.stringify(docType)});
+                    if (typeof loadRemotePrintPayload === 'function') {
+                        loadRemotePrintPayload();
+                    }
+                `);
+
+                // หน่วงเวลา 800ms ให้โลโก้และตารางวาดเสร็จสมบูรณ์ก่อนสั่งเครื่องพิมพ์ทำงาน
+                setTimeout(() => {
+                    printWin.webContents.print({
+                        silent: true,
+                        printBackground: true
+                    }, (success, failureReason) => {
+                        printWin.close();
+                        if (success) resolve({ status: 'success' });
+                        else resolve({ status: 'error', message: failureReason || 'พิมพ์ไม่สำเร็จ' });
+                    });
+                }, 800);
+            } catch (err) {
+                printWin.close();
+                resolve({ status: 'error', message: err.message });
+            }
+        });
+    });
+});
+
+app.whenReady().then(createMainWindow);
+app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+});

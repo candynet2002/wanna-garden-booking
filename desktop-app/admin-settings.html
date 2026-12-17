@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ตั้งค่าระบบหลัก (SysAdmin) - Wanna Garden</title>
+    <link rel="stylesheet" href="../shared/style.css">
+    <style>
+        .container { max-width: 1100px; margin: 24px auto; padding: 0 16px; }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        @media (max-width: 768px) { .grid-2 { grid-template-columns: 1fr; } }
+        .section-title { font-size: 18px; color: var(--primary); margin-bottom: 16px; border-bottom: 2px solid var(--border-color); padding-bottom: 8px; }
+        .logo-preview { max-height: 70px; margin-top: 8px; border: 1px dashed #ccc; padding: 4px; border-radius: 6px; display: block; }
+        .data-table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+        .data-table th, .data-table td { border: 1px solid var(--border-color); padding: 10px; text-align: left; }
+        .data-table th { background-color: #f9fafb; }
+        .badge-role { padding: 3px 8px; border-radius: 12px; font-size: 12px; font-weight: 500; }
+        .role-ceo { background: #fef3c7; color: #b45309; }
+        .role-staff { background: #dcfce7; color: #15803d; }
+        .role-sysadmin { background: #e0e7ff; color: #3730a3; }
+        .path-box { background: #f8fafc; border: 1px solid #cbd5e1; padding: 10px 14px; border-radius: 8px; font-family: monospace; font-size: 14px; color: var(--primary); margin-bottom: 10px; }
+    </style>
+</head>
+<body>
+
+<nav class="navbar">
+    <div class="navbar-brand">
+        <img id="nav-logo" src="" alt="Logo" class="hidden">
+        <span id="nav-title">ตั้งค่าระบบหลัก (SysAdmin)</span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 16px;">
+        <span id="user-display" style="font-size: 14px;"></span>
+        <button class="btn btn-outline" style="color: #fff; border-color: rgba(255,255,255,0.4);" onclick="WG_AUTH.logout()">ออกจากระบบ</button>
+    </div>
+</nav>
+
+<div class="container">
+    <!-- ส่วนที่ 0: ตั้งค่าที่เก็บฐานข้อมูลและรูปสลิปในเครื่องคอมพิวเตอร์ -->
+    <div class="card" style="margin-bottom: 24px; border-left: 5px solid var(--primary);">
+        <h3 class="section-title">0. ตำแหน่งเก็บไฟล์ฐานข้อมูลและรูปสลิปในเครื่อง (Local Backup)</h3>
+        <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 10px;">
+            *ระบบจะบันทึกไฟล์ <strong>WannaGarden_Local_DB.json</strong> และโฟลเดอร์ <strong>Payment_Slips</strong> ไว้ในตำแหน่งนี้ทุกครั้งที่ทำงาน (ไม่ถูกลบออกเมื่อถอนการติดตั้งโปรแกรม)
+        </p>
+        <div class="path-box" id="local-folder-display">ยังไม่ได้เลือกโฟลเดอร์ในเครื่อง (กรุณากดปุ่มเลือกโฟลเดอร์ เช่น E:\wannaApp\Backup)</div>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <button type="button" class="btn btn-primary" onclick="chooseBackupFolder()">📁 เลือกโฟลเดอร์เก็บฐานข้อมูลในเครื่อง</button>
+            <button type="button" class="btn btn-outline" onclick="restoreFromLocalFolder()">♻️ ดึงฐานข้อมูลเก่าจากโฟลเดอร์นี้กลับมาใช้งาน</button>
+        </div>
+    </div>
+
+    <!-- ส่วนที่ 1: ข้อมูลรีสอร์ท โลโก้ QR Code และ LINE Bot -->
+    <div class="card" style="margin-bottom: 24px;">
+        <h3 class="section-title">1. ข้อมูลองค์กร / รีสอร์ท, โลโก้, QR Code และ LINE Bot</h3>
+        <div class="grid-2">
+            <div>
+                <div class="form-group">
+                    <label>ชื่อรีสอร์ท ภาษาอังกฤษ (แสดงบนหัวโปรแกรม & แอปออนไลน์)</label>
+                    <input type="text" id="set-resort-name" class="form-control" placeholder="Wanna Garden Resort">
+                </div>
+                <div class="form-group">
+                    <label>ชื่อรีสอร์ท / องค์กร ภาษาไทย (แสดงในหัวบิล, ใบจอง & รายงาน)</label>
+                    <input type="text" id="set-resort-name-th" class="form-control" placeholder="วรรณา การ์เด้น รีสอร์ท">
+                </div>
+                <div class="form-group">
+                    <label>ที่อยู่ (แสดงในหัวบิลและรายงาน)</label>
+                    <input type="text" id="set-address" class="form-control">
+                </div>
+                <div class="form-group">
+                    <label>เบอร์โทรศัพท์ติดต่อ</label>
+                    <input type="text" id="set-phone" class="form-control">
+                </div>
+                <div class="form-group">
+                    <label>เลขประจำตัวผู้เสียภาษี (ถ้ามี)</label>
+                    <input type="text" id="set-tax-id" class="form-control">
+                </div>
+            </div>
+            <div>
+                <div class="form-group">
+                    <label>ข้อมูลบัญชีธนาคารสำหรับรับชำระเงิน</label>
+                    <input type="text" id="set-bank-name" class="form-control" placeholder="ชื่อธนาคาร เช่น กสิกรไทย" style="margin-bottom: 8px;">
+                    <input type="text" id="set-bank-acc-name" class="form-control" placeholder="ชื่อบัญชี" style="margin-bottom: 8px;">
+                    <input type="text" id="set-bank-acc-num" class="form-control" placeholder="เลขที่บัญชี">
+                </div>
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label>เพดานส่วนลดพนักงาน (บาท/ห้อง)</label>
+                        <input type="number" id="set-disc-room" class="form-control" value="50">
+                    </div>
+                    <div class="form-group">
+                        <label>เพดานส่วนลดพนักงาน (บาท/บิล)</label>
+                        <input type="number" id="set-disc-bill" class="form-control" value="200">
+                    </div>
+                </div>
+                <div class="form-group" style="background: #f0fdf4; padding: 12px; border-radius: 8px; border: 1px solid #bbf7d0;">
+                    <label style="color: #15803d;">ตั้งค่าแจ้งเตือน LINE Bot (รับแจ้งเตือนจองใหม่ & ยกเลิก)</label>
+                    <input type="text" id="set-line-token" class="form-control" placeholder="Channel Access Token (จาก LINE Developers)" style="margin-bottom: 8px;">
+                    <div style="display: flex; gap: 8px;">
+                        <input type="text" id="set-line-target" class="form-control" placeholder="Group ID หรือ User ID ผู้รับแจ้งเตือน">
+                        <button type="button" class="btn btn-outline" onclick="testLineBot()">ทดสอบส่ง</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid-2" style="margin-top: 12px; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));">
+            <div class="form-group">
+                <label>โลโก้หน้าโปรแกรม & แอปออนไลน์</label>
+                <input type="file" accept="image/*" class="form-control" onchange="handleLogoUpload(this, 'logo_app', 'preview-logo-app')">
+                <img id="preview-logo-app" class="logo-preview hidden">
+            </div>
+            <div class="form-group">
+                <label>โลโก้หัวบิล, ใบจอง และรายงาน</label>
+                <input type="file" accept="image/*" class="form-control" onchange="handleLogoUpload(this, 'logo_document', 'preview-logo-doc')">
+                <img id="preview-logo-doc" class="logo-preview hidden">
+            </div>
+            <div class="form-group">
+                <label>รูป QR Code ธนาคาร (ให้ลูกค้าสแกนจ่ายออนไลน์)</label>
+                <input type="file" accept="image/*" class="form-control" onchange="handleLogoUpload(this, 'bank_qr_image', 'preview-bank-qr')">
+                <img id="preview-bank-qr" class="logo-preview hidden" style="max-height: 110px;">
+            </div>
+        </div>
+    </div>
+    <!-- ส่วนที่ 2 & 3: จัดการห้องพัก และ สินค้า/บริการเสริม -->
+    <div class="grid-2" style="margin-bottom: 24px;">
+        <div class="card">
+            <h3 class="section-title">2. จัดการห้องพัก (เพิ่มได้ไม่จำกัด)</h3>
+            <div style="display: flex; gap: 8px;">
+                <input type="text" id="new-room-name" class="form-control" placeholder="ชื่อห้อง เช่น VIP, A1">
+                <input type="number" id="new-room-price" class="form-control" placeholder="ราคา/คืน (บาท)">
+                <button type="button" class="btn btn-primary" onclick="addRoom()">+ เพิ่ม</button>
+            </div>
+            <table class="data-table">
+                <thead>
+                    <tr><th>ลำดับ</th><th>ชื่อห้อง</th><th>ราคา (บาท)</th><th>จัดการ</th></tr>
+                </thead>
+                <tbody id="room-list-body"></tbody>
+            </table>
+        </div>
+
+        <div class="card">
+            <h3 class="section-title">3. สินค้าและบริการเสริม (คิดราคาตามคืน)</h3>
+            <div style="display: flex; gap: 8px;">
+                <input type="text" id="new-srv-name" class="form-control" placeholder="เช่น ที่นอนเสริม, ยืมรถ, กาต้มน้ำ">
+                <input type="number" id="new-srv-price" class="form-control" placeholder="ราคา/คืน (บาท)">
+                <button type="button" class="btn btn-primary" onclick="addService()">+ เพิ่ม</button>
+            </div>
+            <table class="data-table">
+                <thead>
+                    <tr><th>รายการ</th><th>ราคา/คืน (บาท)</th><th>จัดการ</th></tr>
+                </thead>
+                <tbody id="service-list-body"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div style="text-align: center; margin-bottom: 32px;">
+        <button type="button" id="btn-save-all" class="btn btn-primary" style="padding: 14px 36px; font-size: 16px;" onclick="saveAllSettings()">
+            💾 บันทึกการตั้งค่าระบบทั้งหมด (ลงเครื่อง + Google Drive)
+        </button>
+    </div>
+
+    <!-- ส่วนที่ 4: จัดการผู้ใช้งาน และ เปลี่ยนอีเมลผู้ดูแลระบบ -->
+    <div class="card">
+        <h3 class="section-title">4. จัดการผู้ใช้งานระบบ (สร้างบัญชี / ลบสิทธิ์ / เปลี่ยนอีเมล SysAdmin)</h3>
+
+        <!-- กล่องเปลี่ยนอีเมลผู้ดูแลระบบ (SysAdmin) -->
+        <div style="background: #eef2ff; border: 1px solid #c7d2fe; padding: 14px; border-radius: 8px; margin-bottom: 18px;">
+            <strong style="color: #3730a3; font-size: 14px;">🔑 เปลี่ยนอีเมลผู้ดูแลระบบหลัก (SysAdmin)</strong>
+            <div style="display: flex; gap: 10px; margin-top: 8px; flex-wrap: wrap; align-items: center;">
+                <input type="email" id="admin-new-email" class="form-control" style="max-width: 340px;" placeholder="กรอกอีเมลผู้ดูแลระบบใหม่">
+                <button type="button" id="btn-update-admin-email" class="btn btn-primary" style="background: #3730a3;" onclick="updateSysAdminEmail()">บันทึกอีเมล SysAdmin ใหม่</button>
+            </div>
+        </div>
+
+        <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 14px;">
+            *แอดมินกรอกเฉพาะอีเมลและสิทธิ์ ระบบจะส่งลิงก์พร้อมรหัสยืนยันเข้าอีเมลให้พนักงานเข้าไปกำหนด <strong>User ID</strong> และ <strong>รหัสผ่าน</strong> ด้วยตนเอง
+        </p>
+        <div class="grid-2" style="grid-template-columns: 1fr 1fr 1fr auto; gap: 10px; align-items: end;">
+            <div>
+                <label style="font-size: 13px;">ชื่อ-นามสกุล หรือ ชื่อเล่นเบื้องต้น</label>
+                <input type="text" id="new-user-name" class="form-control" placeholder="เช่น พีรวัตร์ หรือ ดรุณี">
+            </div>
+            <div>
+                <label style="font-size: 13px;">อีเมลพนักงาน (รับลิงก์ลงทะเบียน & OTP) *</label>
+                <input type="email" id="new-user-email" class="form-control" placeholder="staff@gmail.com">
+            </div>
+            <div>
+                <label style="font-size: 13px;">ระดับสิทธิ์การใช้งาน</label>
+                <select id="new-user-role" class="form-control">
+                    <option value="staff">พนักงาน (Staff)</option>
+                    <option value="ceo">ผู้บริหาร (CEO)</option>
+                </select>
+            </div>
+            <button type="button" id="btn-create-user" class="btn btn-primary" onclick="createUser()">📧 ส่งคำเชิญตั้งค่าบัญชี</button>
+        </div>
+
+        <table class="data-table">
+            <thead>
+                <tr><th>ชื่อ-นามสกุล</th><th>User ID</th><th>อีเมล</th><th>ตำแหน่ง</th><th>สถานะ</th><th>จัดการ</th></tr>
+            </thead>
+            <tbody id="user-list-body">
+                <tr><td colspan="6" style="text-align:center;">กำลังโหลดรายชื่อ...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+<!-- กล่องจัดการฐานข้อมูล: สำรองและเรียกคืนแยกส่วน (เฉพาะ SysAdmin) -->
+<div class="card" style="margin-top:20px; border-left:5px solid #0284c7;">
+  <h3 style="color:var(--primary); margin-bottom:10px;">🗄️ ศูนย์สำรองและจัดการฐานข้อมูล (Backup & Restore)</h3>
+  <p style="font-size:13px; color:#666; margin-bottom:15px;">แยกสำรองและเรียกคืนข้อมูลเป็น 2 ส่วนอิสระ เพื่อความปลอดภัยสูงสุด</p>
+
+  <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:15px;">
+    <!-- ส่วนที่ 1: ฐานข้อมูลลูกค้า -->
+    <div style="background:#f8fafc; padding:15px; border-radius:8px; border:1px solid #e2e8f0;">
+      <h4 style="margin:0 0 8px 0; color:#0369a1;">👥 1. ฐานข้อมูลลูกค้า (Customers)</h4>
+      <p style="font-size:12px; color:#64748b; margin-bottom:12px;">ชื่อลูกค้า, เบอร์โทร, ที่อยู่, เลขประจำตัวผู้เสียภาษี</p>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-primary btn-sm" onclick="backupCustomersDB()">📥 สำรองข้อมูลลูกค้า</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('fileRestoreCust').click()">📤 เรียกคืนข้อมูลลูกค้า</button>
+        <input type="file" id="fileRestoreCust" accept=".json" class="hidden" onchange="restoreCustomersDB(this)">
+      </div>
+    </div>
+
+    <!-- ส่วนที่ 2: ฐานข้อมูลระบบบิลและการจอง -->
+    <div style="background:#f8fafc; padding:15px; border-radius:8px; border:1px solid #e2e8f0;">
+      <h4 style="margin:0 0 8px 0; color:#15803d;">🧾 2. ฐานข้อมูลการจองและระบบบิล</h4>
+      <p style="font-size:12px; color:#64748b; margin-bottom:12px;">รายการจองทั้งหมด, บิลในระบบ, บิลนอกระบบ</p>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-primary btn-sm" style="background:#15803d;" onclick="backupBillsDB()">📥 สำรองข้อมูลบิล/จอง</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('fileRestoreBills').click()">📤 เรียกคืนข้อมูลบิล/จอง</button>
+        <button type="button" class="btn btn-danger btn-sm" onclick="resetBillsKeepCustomers()">🗑️ ล้างบิลทดสอบ (เก็บลูกค้าไว้)</button>
+        <input type="file" id="fileRestoreBills" accept=".json" class="hidden" onchange="restoreBillsDB(this)">
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="../shared/config.js"></script>
+<script src="../shared/auth.js"></script>
+<script src="../shared/sync.js"></script>
+<script src="../shared/line-notify.js"></script>
+<script>
+    let currentSettings = WG_CONFIG.getSettings();
+
+    window.addEventListener('DOMContentLoaded', () => {
+        const user = WG_AUTH.requireAuth([WG_CONFIG.ROLES.SYSADMIN]);
+        if (!user) return;
+        document.getElementById('user-display').textContent = `ผู้ดูแลระบบ: ${user.staff_name}`;
+        
+        const savedPath = WG_CONFIG.getLocalBackupFolder();
+        if (savedPath) document.getElementById('local-folder-display').textContent = `ตำแหน่งที่เลือกไว้: ${savedPath}`;
+
+        loadSettingsToForm();
+        fetchUsersFromDrive();
+    });
+
+    async function chooseBackupFolder() {
+        if (!window.desktopAPI) {
+            return alert('ฟังก์ชันเลือกโฟลเดอร์ในเครื่องใช้งานได้เฉพาะเมื่อเปิดผ่านโปรแกรม Desktop (.exe หรือ npm start)');
+        }
+        const folderPath = await window.desktopAPI.selectBackupFolder();
+        if (!folderPath) return;
+
+        WG_CONFIG.setLocalBackupFolder(folderPath);
+        document.getElementById('local-folder-display').textContent = `ตำแหน่งที่เลือกไว้: ${folderPath}`;
+
+        const existing = await window.desktopAPI.readLocalDB(folderPath);
+        if (existing && existing.status === 'success' && existing.data) {
+            if (confirm('พบไฟล์ฐานข้อมูลเดิม (WannaGarden_Local_DB.json) ในโฟลเดอร์นี้!\nต้องการกู้คืนข้อมูลเก่าทั้งหมดกลับมาใช้งานทันทีหรือไม่?')) {
+                applyRestoredData(existing.data);
+                return;
+            }
+        }
+
+        await WG_SYNC.writeBackupToDisk();
+        alert(`ตั้งค่าโฟลเดอร์เก็บฐานข้อมูลเรียบร้อยแล้ว:\n${folderPath}`);
+    }
+
+    async function restoreFromLocalFolder() {
+        const folderPath = WG_CONFIG.getLocalBackupFolder();
+        if (!folderPath) return alert('กรุณากดปุ่ม "เลือกโฟลเดอร์เก็บฐานข้อมูลในเครื่อง" ก่อนครับ');
+        if (!window.desktopAPI) return alert('ใช้งานได้เฉพาะบนโปรแกรม Desktop');
+
+        const result = await window.desktopAPI.readLocalDB(folderPath);
+        if (result && result.status === 'success' && result.data) {
+            if (confirm('ยืนยันการนำเข้าข้อมูลเก่าจากไฟล์ในเครื่อง (ข้อมูลปัจจุบันจะถูกแทนที่ด้วยไฟล์สำรอง)?')) {
+                applyRestoredData(result.data);
+            }
+        } else {
+            alert('ไม่พบไฟล์ WannaGarden_Local_DB.json ในโฟลเดอร์นี้');
+        }
+    }
+
+    function applyRestoredData(dbData) {
+        if (dbData.settings) {
+            currentSettings = dbData.settings;
+            WG_CONFIG.saveSettings(currentSettings);
+            loadSettingsToForm();
+        }
+        if (dbData.reservations) localStorage.setItem('wg_all_reservations', JSON.stringify(dbData.reservations));
+        if (dbData.bills) localStorage.setItem('wg_saved_bills', JSON.stringify(dbData.bills));
+        if (dbData.bookings) {
+            const map = {};
+            dbData.bookings.forEach(b => { map[b.room_id] = b; });
+            localStorage.setItem('wg_bookings_map', JSON.stringify(map));
+        }
+        alert('กู้คืนข้อมูลเก่าทั้งหมดกลับมาใช้งานเรียบร้อยแล้ว!');
+    }
+
+    function loadSettingsToForm() {
+        document.getElementById('set-resort-name').value = currentSettings.resort_name || '';
+        document.getElementById('set-resort-name-th').value = currentSettings.resort_name_th || '';
+        document.getElementById('set-address').value = currentSettings.address || '';
+        document.getElementById('set-phone').value = currentSettings.phone || '';
+        document.getElementById('set-tax-id').value = currentSettings.tax_id || '';
+        document.getElementById('set-bank-name').value = currentSettings.bank_name || '';
+        document.getElementById('set-bank-acc-name').value = currentSettings.bank_account_name || '';
+        document.getElementById('set-bank-acc-num').value = currentSettings.bank_account_number || '';
+        document.getElementById('set-disc-room').value = currentSettings.discount_max_room || 50;
+        document.getElementById('set-disc-bill').value = currentSettings.discount_max_bill || 200;
+        document.getElementById('set-line-token').value = currentSettings.line_channel_token || '';
+        document.getElementById('set-line-target').value = currentSettings.line_target_id || '';
+
+        if (currentSettings.logo_app) {
+            document.getElementById('preview-logo-app').src = currentSettings.logo_app;
+            document.getElementById('preview-logo-app').classList.remove('hidden');
+            document.getElementById('nav-logo').src = currentSettings.logo_app;
+            document.getElementById('nav-logo').classList.remove('hidden');
+        }
+        if (currentSettings.logo_document) {
+            document.getElementById('preview-logo-doc').src = currentSettings.logo_document;
+            document.getElementById('preview-logo-doc').classList.remove('hidden');
+        }
+        if (currentSettings.bank_qr_image) {
+            document.getElementById('preview-bank-qr').src = currentSettings.bank_qr_image;
+            document.getElementById('preview-bank-qr').classList.remove('hidden');
+        }
+        renderRooms();
+        renderServices();
+    }
+
+    function handleLogoUpload(input, settingKey, previewId) {
+        const file = input.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const img = new Image();
+            img.onload = function() {
+                const canvas = document.createElement('canvas');
+                const maxWidth = 300;
+                const scale = maxWidth / img.width;
+                canvas.width = maxWidth;
+                canvas.height = img.height * scale;
+                canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+                const resizedBase64 = canvas.toDataURL('image/png');
+                currentSettings[settingKey] = resizedBase64;
+                WG_CONFIG.saveSettings(currentSettings);
+                document.getElementById(previewId).src = resizedBase64;
+                document.getElementById(previewId).classList.remove('hidden');
+            };
+            img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function addRoom() {
+        const name = document.getElementById('new-room-name').value.trim();
+        const price = Number(document.getElementById('new-room-price').value);
+        if (!name || price <= 0) return alert('กรุณากรอกชื่อห้องและราคาให้ถูกต้อง');
+        currentSettings.rooms.push({ id: 'RM_' + Date.now(), name, price });
+        WG_CONFIG.saveSettings(currentSettings);
+        document.getElementById('new-room-name').value = '';
+        document.getElementById('new-room-price').value = '';
+        renderRooms();
+    }
+
+    function removeRoom(index) {
+        if (confirm('ต้องการลบห้องนี้ใช่หรือไม่?')) {
+            currentSettings.rooms.splice(index, 1);
+            WG_CONFIG.saveSettings(currentSettings);
+            renderRooms();
+        }
+    }
+
+    function renderRooms() {
+        const tbody = document.getElementById('room-list-body');
+        tbody.innerHTML = currentSettings.rooms.map((r, i) => `
+            <tr>
+                <td>${i + 1}</td>
+                <td><strong>${r.name}</strong></td>
+                <td>${r.price.toLocaleString()}</td>
+                <td><button class="btn btn-danger" style="padding:4px 10px; font-size:12px;" onclick="removeRoom(${i})">ลบ</button></td>
+            </tr>
+        `).join('') || '<tr><td colspan="4" style="text-align:center; color:#888;">ยังไม่มีห้องพัก (เพิ่มห้องแรกด้านบน)</td></tr>';
+    }
+
+    function addService() {
+        const name = document.getElementById('new-srv-name').value.trim();
+        const price = Number(document.getElementById('new-srv-price').value);
+        if (!name || price < 0) return alert('กรุณากรอกชื่อบริการและราคาให้ถูกต้อง');
+        currentSettings.services.push({ id: 'SRV_' + Date.now(), name, price });
+        WG_CONFIG.saveSettings(currentSettings);
+        document.getElementById('new-srv-name').value = '';
+        document.getElementById('new-srv-price').value = '';
+        renderServices();
+    }
+
+    function removeService(index) {
+        currentSettings.services.splice(index, 1);
+        WG_CONFIG.saveSettings(currentSettings);
+        renderServices();
+    }
+
+    function renderServices() {
+        const tbody = document.getElementById('service-list-body');
+        tbody.innerHTML = currentSettings.services.map((s, i) => `
+            <tr>
+                <td>${s.name}</td>
+                <td>${s.price.toLocaleString()} บ./คืน</td>
+                <td><button class="btn btn-danger" style="padding:4px 10px; font-size:12px;" onclick="removeService(${i})">ลบ</button></td>
+            </tr>
+        `).join('') || '<tr><td colspan="3" style="text-align:center; color:#888;">ยังไม่มีรายการบริการเสริม</td></tr>';
+    }
+    async function saveAllSettings() {
+        currentSettings.resort_name = document.getElementById('set-resort-name').value.trim();
+        currentSettings.resort_name_th = document.getElementById('set-resort-name-th').value.trim();
+        currentSettings.address = document.getElementById('set-address').value.trim();
+        currentSettings.phone = document.getElementById('set-phone').value.trim();
+        currentSettings.tax_id = document.getElementById('set-tax-id').value.trim();
+        currentSettings.bank_name = document.getElementById('set-bank-name').value.trim();
+        currentSettings.bank_account_name = document.getElementById('set-bank-acc-name').value.trim();
+        currentSettings.bank_account_number = document.getElementById('set-bank-acc-num').value.trim();
+        currentSettings.discount_max_room = Number(document.getElementById('set-disc-room').value) || 50;
+        currentSettings.discount_max_bill = Number(document.getElementById('set-disc-bill').value) || 200;
+        currentSettings.line_channel_token = document.getElementById('set-line-token').value.trim();
+        currentSettings.line_target_id = document.getElementById('set-line-target').value.trim();
+
+        WG_CONFIG.saveSettings(currentSettings);
+        await WG_SYNC.writeBackupToDisk();
+
+        const btn = document.getElementById('btn-save-all');
+        btn.disabled = true;
+        btn.textContent = 'กำลังบันทึกขึ้น Google Drive...';
+
+        try {
+            const res = await fetch(WG_CONFIG.GOOGLE_SCRIPT_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({
+                    action: 'SAVE_SETTINGS',
+                    payload: { settings: currentSettings },
+                    audit_log: WG_AUTH.stampAction('ADMIN_CONFIG', 'อัปเดตการตั้งค่ารีสอร์ท โลโก้ LINE Bot ห้องพัก และบริการเสริม')
+                })
+            });
+            const data = await res.json();
+            if (data.status === 'success') alert('บันทึกการตั้งค่าทั้งหมดลงเครื่องและ Google Drive เรียบร้อยแล้ว!');
+        } catch (err) {
+            alert('บันทึกลงเครื่องแล้ว แต่ไม่สามารถส่งขึ้น Drive ได้ในขณะนี้');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = '💾 บันทึกการตั้งค่าระบบทั้งหมด (ลงเครื่อง + Google Drive)';
+        }
+    }
+
+    async function updateSysAdminEmail() {
+        const newEmail = document.getElementById('admin-new-email').value.trim();
+        if (!newEmail || !newEmail.includes('@')) return alert('กรุณากรอกรูปแบบอีเมลใหม่ให้ถูกต้อง');
+
+        const user = WG_AUTH.getCurrentUser();
+        if (!confirm(`ยืนยันการเปลี่ยนอีเมลผู้ดูแลระบบ (SysAdmin)\nจาก: ${user.email}\nเป็น: ${newEmail}\nใช่หรือไม่?`)) return;
+
+        const btn = document.getElementById('btn-update-admin-email');
+        btn.disabled = true;
+        btn.textContent = 'กำลังบันทึก...';
+
+        try {
+            const res = await fetch(WG_CONFIG.GOOGLE_SCRIPT_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({
+                    action: 'UPDATE_ADMIN_EMAIL',
+                    payload: { user_id: user.user_id, new_email: newEmail },
+                    audit_log: WG_AUTH.stampAction('UPDATE_ADMIN_EMAIL', `เปลี่ยนอีเมล SysAdmin เป็น ${newEmail}`)
+                })
+            });
+            const data = await res.json();
+            alert(data.message || 'ดำเนินการเรียบร้อย');
+            if (data.status === 'success') {
+                user.email = newEmail;
+                WG_AUTH.setSession(user);
+                document.getElementById('admin-new-email').value = '';
+                fetchUsersFromDrive();
+            }
+        } catch (err) {
+            alert('ไม่สามารถเชื่อมต่อ Google Drive ได้ในขณะนี้');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'บันทึกอีเมล SysAdmin ใหม่';
+        }
+    }
+
+    async function testLineBot() {
+        const token = document.getElementById('set-line-token').value.trim();
+        const target = document.getElementById('set-line-target').value.trim();
+        if (!token || !target) return alert('กรุณากรอก Channel Access Token และ Group/User ID ก่อนกดทดสอบครับ');
+
+        currentSettings.line_channel_token = token;
+        currentSettings.line_target_id = target;
+        WG_CONFIG.saveSettings(currentSettings);
+
+        await WG_LINE.sendMessage(`🔔 ทดสอบการเชื่อมต่อ LINE Bot จากระบบ ${currentSettings.resort_name || 'Wanna Garden Resort'} สำเร็จ!`);
+        alert('ส่งคำสั่งทดสอบไปยัง LINE Bot แล้ว กรุณาตรวจสอบข้อความใน LINE ของคุณครับ');
+    }
+
+    async function fetchUsersFromDrive() {
+        try {
+            const res = await fetch(WG_CONFIG.GOOGLE_SCRIPT_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({ action: 'FETCH_ALL_DATA' })
+            });
+            const data = await res.json();
+            if (data.status === 'success') {
+                if (data.settings) {
+                    currentSettings = { ...currentSettings, ...data.settings };
+                    WG_CONFIG.saveSettings(currentSettings);
+                    loadSettingsToForm();
+                }
+                renderUsers(data.users || []);
+            }
+        } catch (err) {
+            console.error(err);
+        }
+    }
+
+    function renderUsers(users) {
+        const tbody = document.getElementById('user-list-body');
+        tbody.innerHTML = users.map(u => {
+            const displayUserId = u.pending_setup
+                ? '<span style="color:#d97706; font-size:12px;">⏳ รอพนักงานตั้งค่า</span>'
+                : `<strong>${u.custom_user_id || '-'}</strong>`;
+            const statusText = !u.active
+                ? '🔴 ระงับสิทธิ์ (ลาออก)'
+                : (u.pending_setup ? '🟡 รอยืนยันทางอีเมล' : '🟢 ใช้งานอยู่');
+            return `
+                <tr>
+                    <td>${u.staff_name}</td>
+                    <td>${displayUserId}</td>
+                    <td>${u.email}</td>
+                    <td><span class="badge-role role-${u.role}">${u.role.toUpperCase()}</span></td>
+                    <td>${statusText}</td>
+                    <td>
+                        ${(u.active && u.role !== 'sysadmin') ? `<button class="btn btn-danger" style="padding:4px 10px; font-size:12px;" onclick="deactivateUser('${u.user_id}', '${u.staff_name}')">ระงับสิทธิ์</button>` : '-'}
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    async function createUser() {
+        const staff_name = document.getElementById('new-user-name').value.trim();
+        const email = document.getElementById('new-user-email').value.trim();
+        const role = document.getElementById('new-user-role').value;
+        if (!email || !email.includes('@')) return alert('กรุณากรอกอีเมลพนักงานให้ถูกต้อง');
+
+        const btn = document.getElementById('btn-create-user');
+        btn.disabled = true;
+        btn.textContent = 'กำลังส่งอีเมลเชิญ...';
+
+        // ลิงก์หน้าลงทะเบียนบน GitHub Pages (สามารถปรับแก้ให้ตรงกับ URL จริงของเว็บคุณได้)
+        const register_url = 'https://candynet2002.github.io/wanna-garden-booking/staff-register.html';
+
+        try {
+            const res = await fetch(WG_CONFIG.GOOGLE_SCRIPT_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({
+                    action: 'CREATE_USER',
+                    payload: { staff_name, email, role, register_url },
+                    audit_log: WG_AUTH.stampAction('CREATE_USER', `ส่งคำเชิญตั้งค่าบัญชีให้ ${email} (${role})`)
+                })
+            });
+            const data = await res.json();
+            alert(data.message || 'ดำเนินการเรียบร้อย');
+            if (data.status === 'success') {
+                document.getElementById('new-user-name').value = '';
+                document.getElementById('new-user-email').value = '';
+                fetchUsersFromDrive();
+            }
+        } catch (err) {
+            alert('ไม่สามารถเชื่อมต่อ Google Drive ได้');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = '📧 ส่งคำเชิญตั้งค่าบัญชี';
+        }
+    }
+
+    async function deactivateUser(userId, name) {
+        if (!confirm(`ยืนยันการระงับสิทธิ์ของ "${name}" (กรณีลาออก)?`)) return;
+        try {
+            await fetch(WG_CONFIG.GOOGLE_SCRIPT_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({
+                    action: 'DEACTIVATE_USER',
+                    payload: { user_id: userId },
+                    audit_log: WG_AUTH.stampAction('DEACTIVATE_USER', `ระงับสิทธิ์ผู้ใช้งาน: ${name}`)
+                })
+            });
+            fetchUsersFromDrive();
+        } catch (err) {
+            alert('เกิดข้อผิดพลาดในการเชื่อมต่อ');
+        }
+    }
+// ============================================================================
+// ระบบสำรองและเรียกคืนฐานข้อมูลแยกส่วน (ลูกค้า vs บิล/การจอง)
+// ============================================================================
+
+function downloadJsonFile(filename, dataObj) {
+  const blob = new Blob([JSON.stringify(dataObj, null, 2)], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+// 1. สำรองฐานข้อมูลลูกค้า (รวมทั้งจาก wg_customers และประวัติการจอง)
+async function backupCustomersDB() {
+  const savedCust = JSON.parse(localStorage.getItem('wg_customers') || '[]');
+  const allRes = JSON.parse(localStorage.getItem('wg_all_reservations') || '[]');
+  const mergedMap = new Map();
+
+  savedCust.forEach(c => {
+    if (c.name) mergedMap.set(`${c.name}_${c.phone || ''}`, c);
+  });
+
+  allRes.forEach(r => {
+    const name = (r.cust_name || r.customer_name || '').trim();
+    const phone = (r.cust_phone || r.customer_phone || '').trim();
+    if (name && name !== '-' && !mergedMap.has(`${name}_${phone}`)) {
+      mergedMap.set(`${name}_${phone}`, {
+        cus_id: r.cus_id || ('CUS_' + Date.now() + Math.floor(Math.random() * 100)),
+        name,
+        phone,
+        address: (r.cust_address || '').trim(),
+        tax_id: (r.cust_tax_id || '').trim()
+      });
+    }
+  });
+
+  const finalCustomers = Array.from(mergedMap.values());
+  localStorage.setItem('wg_customers', JSON.stringify(finalCustomers));
+
+  const dateTag = new Date().toISOString().split('T')[0];
+  downloadJsonFile(`WannaGarden_Customers_Backup_${dateTag}.json`, {
+    backup_type: 'CUSTOMERS_ONLY',
+    exported_at: new Date().toISOString(),
+    total_records: finalCustomers.length,
+    customers: finalCustomers
+  });
+
+  if (typeof WG_AUTH !== 'undefined') {
+    WG_AUTH.stampAction('BACKUP_DB', `สำรองฐานข้อมูลลูกค้า (${finalCustomers.length} รายชื่อ)`);
+  }
+}
+
+// 2. เรียกคืนฐานข้อมูลลูกค้า
+function restoreCustomersDB(input) {
+  const file = input.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = async (e) => {
+    try {
+      const parsed = JSON.parse(e.target.result);
+      if (parsed.backup_type !== 'CUSTOMERS_ONLY' || !Array.isArray(parsed.customers)) {
+        alert('❌ ไฟล์ไม่ถูกต้อง กรุณาเลือกไฟล์สำรองฐานข้อมูลลูกค้า (WannaGarden_Customers_Backup)');
+        input.value = '';
+        return;
+      }
+
+      if (!confirm(`ยืนยันนำเข้าฐานข้อมูลลูกค้าจำนวน ${parsed.customers.length} รายชื่อ?`)) {
+        input.value = '';
+        return;
+      }
+
+      localStorage.setItem('wg_customers', JSON.stringify(parsed.customers));
+
+      // อัปเดตลงฐานข้อมูล SQLite ในเครื่องด้วย (หากใช้งานผ่านโปรแกรม Desktop)
+      const backupFolder = typeof WG_CONFIG !== 'undefined' ? WG_CONFIG.getLocalBackupFolder() : '';
+      if (window.desktopAPI && window.desktopAPI.sqlUpsertCustomer) {
+        for (const c of parsed.customers) {
+          try {
+            await window.desktopAPI.sqlUpsertCustomer(backupFolder, c);
+          } catch (err) {}
+        }
+      }
+
+      alert(`✅ เรียกคืนฐานข้อมูลลูกค้าเรียบร้อยแล้ว (${parsed.customers.length} รายชื่อ)`);
+    } catch (err) {
+      alert('❌ อ่านไฟล์ไม่สำเร็จ: ' + err.message);
+    }
+    input.value = '';
+  };
+  reader.readAsText(file);
+}
+
+// 3. สำรองฐานข้อมูลการจองและระบบบิล
+function backupBillsDB() {
+  const reservations = JSON.parse(localStorage.getItem('wg_all_reservations') || '[]');
+  const bookingsMap = JSON.parse(localStorage.getItem('wg_bookings_map') || '{}');
+  const bills = JSON.parse(localStorage.getItem('wg_saved_bills') || '[]');
+  const customBills = JSON.parse(localStorage.getItem('wg_custom_bills') || '[]');
+
+  const dateTag = new Date().toISOString().split('T')[0];
+  downloadJsonFile(`WannaGarden_Bills_Bookings_Backup_${dateTag}.json`, {
+    backup_type: 'BILLS_AND_BOOKINGS',
+    exported_at: new Date().toISOString(),
+    reservations,
+    bookings_map: bookingsMap,
+    bills,
+    custom_bills: customBills
+  });
+
+  if (typeof WG_AUTH !== 'undefined') {
+    WG_AUTH.stampAction('BACKUP_DB', `สำรองฐานข้อมูลการจองและบิล (${reservations.length} รายการจอง, ${bills.length + customBills.length} บิล)`);
+  }
+}
+
+// 4. เรียกคืนฐานข้อมูลการจองและระบบบิล (พร้อมซิงค์ขึ้น Google Drive ทันที)
+function restoreBillsDB(input) {
+  const file = input.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = async (e) => {
+    try {
+      const parsed = JSON.parse(e.target.result);
+      if (parsed.backup_type !== 'BILLS_AND_BOOKINGS' || !Array.isArray(parsed.reservations)) {
+        alert('❌ ไฟล์ไม่ถูกต้อง กรุณาเลือกไฟล์สำรองข้อมูลบิลและการจอง (WannaGarden_Bills_Bookings_Backup)');
+        input.value = '';
+        return;
+      }
+
+      if (!confirm(`ยืนยันเรียกคืนข้อมูลการจอง ${parsed.reservations.length} รายการ และระบบบิลทั้งหมด (ข้อมูลบิลปัจจุบันจะถูกแทนที่ด้วยไฟล์สำรอง)?`)) {
+        input.value = '';
+        return;
+      }
+
+      const reservations = parsed.reservations || [];
+      const bookingsMap = parsed.bookings_map || {};
+      const bills = parsed.bills || [];
+      const customBills = parsed.custom_bills || [];
+
+      localStorage.setItem('wg_all_reservations', JSON.stringify(reservations));
+      localStorage.setItem('wg_bookings_map', JSON.stringify(bookingsMap));
+      localStorage.setItem('wg_saved_bills', JSON.stringify(bills));
+      localStorage.setItem('wg_custom_bills', JSON.stringify(customBills));
+      localStorage.removeItem('wg_offline_sync_queue');
+
+      if (navigator.onLine && typeof WG_CONFIG !== 'undefined' && WG_CONFIG.GOOGLE_SCRIPT_URL) {
+        await fetch(WG_CONFIG.GOOGLE_SCRIPT_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'SYNC_FULL_DATA',
+            payload: {
+              bookings: Object.values(bookingsMap),
+              reservations,
+              bills,
+              custom_bills: customBills
+            }
+          })
+        });
+      }
+
+      alert('✅ เรียกคืนฐานข้อมูลการจองและระบบบิลเรียบร้อยแล้ว');
+      location.reload();
+    } catch (err) {
+      alert('❌ อ่านไฟล์ไม่สำเร็จ: ' + err.message);
+    }
+    input.value = '';
+  };
+  reader.readAsText(file);
+}
+
+// 5. ปุ่มล้างข้อมูลบิลและการจองทดสอบทั้งหมด (โดยเก็บฐานข้อมูลลูกค้าไว้ครบถ้วน)
+async function resetBillsKeepCustomers() {
+  if (!confirm('⚠️ ยืนยันล้างข้อมูลการจองและบิลทดสอบทั้งหมด?\n(ระบบจะเก็บรายชื่อลูกค้า การตั้งค่ารีสอร์ท และบัญชีพนักงานไว้ทั้งหมด แล้วเริ่มรันเลขบิล 001 ใหม่)')) return;
+
+  // ดูดรายชื่อลูกค้าจากรายการจองเก่าเก็บไว้ก่อนล้าง
+  const oldRes = JSON.parse(localStorage.getItem('wg_all_reservations') || '[]');
+  const savedCust = JSON.parse(localStorage.getItem('wg_customers') || '[]');
+  const backupFolder = typeof WG_CONFIG !== 'undefined' ? WG_CONFIG.getLocalBackupFolder() : '';
+
+  for (const r of oldRes) {
+    const name = (r.cust_name || r.customer_name || '').trim();
+    const phone = (r.cust_phone || r.customer_phone || '').trim();
+    if (!name || name === '-') continue;
+
+    if (!savedCust.some(c => c.name === name && c.phone === phone)) {
+      savedCust.push({
+        cus_id: r.cus_id || ('CUS_' + Date.now() + Math.floor(Math.random() * 100)),
+        name,
+        phone,
+        address: (r.cust_address || '').trim(),
+        tax_id: (r.cust_tax_id || '').trim()
+      });
+    }
+    if (window.desktopAPI && window.desktopAPI.sqlUpsertCustomer) {
+      try {
+        await window.desktopAPI.sqlUpsertCustomer(backupFolder, {
+          cus_id: r.cus_id || null,
+          name,
+          address: (r.cust_address || '').trim(),
+          phone,
+          tax_id: (r.cust_tax_id || '').trim()
+        });
+      } catch (err) {}
+    }
+  }
+  localStorage.setItem('wg_customers', JSON.stringify(savedCust));
+
+  // ล้างข้อมูลการจองและบิลทั้งหมด
+  localStorage.setItem('wg_all_reservations', '[]');
+  localStorage.setItem('wg_bookings_map', '{}');
+  localStorage.setItem('wg_saved_bills', '[]');
+  localStorage.setItem('wg_custom_bills', '[]');
+  localStorage.removeItem('wg_offline_sync_queue');
+
+  if (navigator.onLine && typeof WG_CONFIG !== 'undefined' && WG_CONFIG.GOOGLE_SCRIPT_URL) {
+    await fetch(WG_CONFIG.GOOGLE_SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'SYNC_FULL_DATA',
+        payload: { bookings: [], reservations: [], bills: [], custom_bills: [] }
+      })
+    });
+  }
+
+  alert(`✅ เก็บฐานข้อมูลลูกค้าไว้เรียบร้อย (${savedCust.length} รายชื่อ) และล้างข้อมูลบิล/การจองทั้งหมดแล้ว`);
+  location.reload();
+}
+
+</script>
+</body>
+</html>
