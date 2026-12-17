@@ -4,12 +4,16 @@
 const WG_SYNC = {
     QUEUE_KEY: 'wg_offline_sync_queue',
 
-    // 1. บันทึกลงไฟล์ฐานข้อมูลในเครื่องทันที + เข้าคิวส่งขึ้น Google Drive
+    // 1. บันทึกลงไฟล์ฐานข้อมูลในเครื่องทันที + เข้าคิวส่งขึ้น Google Drive (ยุบรวมคิวซ้ำอัตโนมัติ)
     saveAndQueue: function(actionName, payload, actionLog) {
-        // เขียนลงไฟล์ WannaGarden_Local_DB.json ในเครื่องทันที (ถ้าตั้งค่าโฟลเดอร์ไว้)
         this.writeBackupToDisk();
 
-        const queue = this.getQueue();
+        let queue = this.getQueue();
+        // หากเป็นคำสั่ง SYNC_FULL_DATA ให้ยุบคิว SYNC_FULL_DATA เก่าที่รอส่งทิ้ง (เก็บเฉพาะข้อมูลล่าสุดก้อนเดียว ไม่ส่งซ้ำซ้อน)
+        if (actionName === 'SYNC_FULL_DATA') {
+            queue = queue.filter(q => q.action !== 'SYNC_FULL_DATA');
+        }
+
         const item = {
             id: 'SYNC_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
             action: actionName,
@@ -24,6 +28,7 @@ const WG_SYNC = {
         this.processQueue();
         return item.id;
     },
+
 
     // 2. เขียนไฟล์ฐานข้อมูลทั้งหมดลงฮาร์ดดิสก์ในเครื่อง (E:\wannaApp\Backup\WannaGarden_Local_DB.json)
     writeBackupToDisk: async function() {
