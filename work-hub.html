@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>เลือกส่วนการทำงาน - Wanna Garden</title>
+    <link rel="stylesheet" href="../shared/style.css">
+    <style>
+        body {
+            background: #f1f5f9;
+            margin: 0;
+            font-family: 'Prompt', sans-serif;
+        }
+        .hub-container {
+            max-width: 640px;
+            margin: 28px auto;
+            padding: 0 16px;
+        }
+        .hub-header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        .hub-header h2 {
+            color: var(--primary);
+            font-size: 20px;
+            margin: 0 0 4px 0;
+        }
+        .hub-header p {
+            color: var(--text-muted);
+            font-size: 13.5px;
+            margin: 0;
+        }
+
+        /* เรียงเป็นรายการแถวเดียวลงมา กะทัดรัด สวยงาม */
+        .menu-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .menu-row {
+            background: #ffffff;
+            border-radius: 14px;
+            padding: 14px 18px;
+            border: 1.5px solid #e2e8f0;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            cursor: pointer;
+            transition: all 0.18s ease;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+            text-align: left;
+        }
+        .menu-row:hover {
+            transform: translateX(4px);
+            border-color: var(--primary);
+            background: #f8fafc;
+            box-shadow: 0 6px 16px rgba(15, 118, 110, 0.12);
+        }
+        .menu-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            flex-shrink: 0;
+        }
+        .menu-info {
+            flex: 1;
+            min-width: 0;
+        }
+        .menu-title {
+            font-size: 16px;
+            font-weight: 600;
+            color: #1e293b;
+            margin-bottom: 2px;
+        }
+        .menu-desc {
+            font-size: 12.5px;
+            color: #64748b;
+            line-height: 1.4;
+        }
+        .menu-arrow {
+            font-size: 18px;
+            color: #94a3b8;
+            font-weight: 600;
+            flex-shrink: 0;
+        }
+        .menu-row:hover .menu-arrow {
+            color: var(--primary);
+        }
+    </style>
+</head>
+<body>
+
+<nav class="navbar">
+    <div class="navbar-brand">
+        <img id="nav-logo" src="" alt="Logo" class="hidden">
+        <span id="nav-title">Wanna Garden Resort</span>
+    </div>
+    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+        <span id="sync-status-badge" style="background:#fff; padding:4px 10px; border-radius:16px; font-size:12px; font-weight:500;">⚪ พร้อมทำงาน</span>
+        <span id="user-display" style="font-size:13.5px;"></span>
+        <button class="btn btn-outline" style="color:#fff; border-color:rgba(255,255,255,0.5); padding:5px 12px; font-size:13px;" onclick="WG_AUTH.logout()">ออกจากระบบ</button>
+    </div>
+</nav>
+
+<div class="hub-container">
+    <div class="hub-header">
+        <h2>เลือกส่วนงานที่ต้องการปฏิบัติงาน</h2>
+        <p>ระบบบันทึกชื่อผู้ปฏิบัติงานลงในทุกรายการโดยอัตโนมัติ</p>
+    </div>
+    <!-- กล่องควบคุมคิวพิมพ์ข้ามเครื่อง (แสดงเมื่อมีคิวรอพิมพ์ หรือเปิดโหมดเครื่องหลัก) -->
+    <div id="printQueueBanner" style="background:#ffffff; border:1.5px solid #bae6fd; border-radius:14px; padding:12px 16px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; box-shadow:0 2px 6px rgba(2,132,199,0.08);">
+        <div>
+            <div style="font-size:14px; font-weight:600; color:#0369a1;">
+                🖨️ คิวสั่งพิมพ์จากเคาน์เตอร์: <span id="pqCountText" style="color:#dc2626;">0 รายการ</span>
+            </div>
+            <label style="font-size:12px; color:#475569; display:inline-flex; align-items:center; gap:5px; margin-top:4px; cursor:pointer;">
+                <input type="checkbox" id="chkAutoPrintHost" onchange="toggleAutoPrintHost(this.checked)">
+                ตั้งเครื่องนี้เป็น <strong>เครื่องหลักรับพิมพ์อัตโนมัติ</strong> (ใส่กระดาษ A5 รอไว้ได้เลย)
+            </label>
+        </div>
+        <div style="display:flex; gap:6px;">
+            <button type="button" class="btn btn-outline" style="padding:6px 10px; font-size:12px;" onclick="checkPrintQueueNow(false)">🔄 เช็กคิว</button>
+            <button type="button" id="btnPrintAllQueue" class="btn btn-primary" style="padding:6px 12px; font-size:12.5px; background:#0284c7;" onclick="checkPrintQueueNow(true)">🖨️ พิมพ์คิวทั้งหมดทันที</button>
+        </div>
+    </div>
+
+    <div class="menu-list">
+        <!-- 1. หน้าเคาน์เตอร์ -->
+        <div class="menu-row" onclick="window.location.href='counter.html'">
+            <div class="menu-icon" style="background:#e0f2fe; color:#0369a1;">🛎️</div>
+            <div class="menu-info">
+                <div class="menu-title" style="color:#0369a1;">หน้าเคาน์เตอร์ (ผังห้องพักวันนี้)</div>
+                <div class="menu-desc">ดูสถานะห้องว่าง-ไม่ว่างประจำวัน รับลูกค้า Walk-in เช็กอิน-เช็กเอาท์</div>
+            </div>
+            <div class="menu-arrow">❯</div>
+        </div>
+
+        <!-- 2. ระบบจองห้องพัก -->
+        <div class="menu-row" onclick="window.location.href='booking-system.html'">
+            <div class="menu-icon" style="background:#ecfdf5; color:#0f766e;">🏨</div>
+            <div class="menu-info">
+                <div class="menu-title" style="color:#0f766e;">ระบบจองห้องพัก & จัดการห้อง</div>
+                <div class="menu-desc">เช็กห้องว่างตามวันที่ จองหลายห้องเป็นคณะ บริการเสริม ส่วนลด และรับชำระเงิน</div>
+            </div>
+            <div class="menu-arrow">❯</div>
+        </div>
+
+        <!-- 3. ระบบออกบิล -->
+        <div class="menu-row" onclick="openBillingModule()">
+            <div class="menu-icon" style="background:#fef3c7; color:#b45309;">🧾</div>
+            <div class="menu-info">
+                <div class="menu-title" style="color:#b45309;">ระบบออกบิล / ใบเสร็จรับเงิน</div>
+                <div class="menu-desc">ออกใบจอง ใบเสร็จรับเงิน เปิดบิลเปล่า และพิมพ์บิลเก่าย้อนหลัง</div>
+            </div>
+            <div class="menu-arrow">❯</div>
+        </div>
+
+        <!-- 4. ระเบียนลูกค้า -->
+        <div class="menu-row" onclick="window.location.href='customer.html'">
+            <div class="menu-icon" style="background:#f3e8ff; color:#7e22ce;">📇</div>
+            <div class="menu-info">
+                <div class="menu-title" style="color:#7e22ce;">ระเบียนลูกค้า (ค้นหา & แก้ไขข้อมูล)</div>
+                <div class="menu-desc">เพิ่มรายชื่อลูกค้าใหม่ แก้ไขชื่อ ที่อยู่ เบอร์โทร เลขภาษี และพิมพ์ใบระเบียน</div>
+            </div>
+            <div class="menu-arrow">❯</div>
+        </div>
+
+        <!-- 5. ระบบรายงานข้อมูล -->
+        <div class="menu-row" onclick="window.location.href='report.html'">
+            <div class="menu-icon" style="background:#ffe4e6; color:#be123c;">📊</div>
+            <div class="menu-info">
+                <div class="menu-title" style="color:#be123c;">ระบบรายงานข้อมูล</div>
+                <div class="menu-desc">ตรวจสอบรายการรอพิมพ์บิล ยอดค้างชำระ รายงานการเงิน และกราฟวิเคราะห์</div>
+            </div>
+            <div class="menu-arrow">❯</div>
+        </div>
+    </div>
+</div>
+
+<script src="../shared/config.js"></script>
+<script src="../shared/auth.js"></script>
+<script src="../shared/sync.js"></script>
+<script>
+    window.addEventListener('DOMContentLoaded', () => {
+        const user = WG_AUTH.requireAuth([WG_CONFIG.ROLES.STAFF, WG_CONFIG.ROLES.CEO, WG_CONFIG.ROLES.SYSADMIN]);
+        if (!user) return;
+
+        const settings = WG_CONFIG.getSettings();
+        document.getElementById('user-display').textContent = `ผู้ปฏิบัติงาน: ${user.staff_name}`;
+        document.getElementById('nav-title').textContent = settings.resort_name || 'Wanna Garden Resort';
+        if (settings.logo_app) {
+            document.getElementById('nav-logo').src = settings.logo_app;
+            document.getElementById('nav-logo').classList.remove('hidden');
+        }
+        WG_SYNC.initAutoSync();
+    });
+
+    function openBillingModule() {
+        localStorage.removeItem('wg_print_target_booking_id');
+        window.open('billing.html', '_blank');
+    }
+    let isPrintingQueueNow = false;
+
+    window.addEventListener('DOMContentLoaded', () => {
+        const isHost = localStorage.getItem('wg_is_main_print_host') === 'true';
+        const chk = document.getElementById('chkAutoPrintHost');
+        if (chk) chk.checked = isHost;
+
+        // เช็กคิวพิมพ์ครั้งแรกหลังเปิดหน้า 2 วินาที และเช็กซ้ำทุก 15 วินาที
+        setTimeout(() => checkPrintQueueNow(isHost), 2000);
+        setInterval(() => {
+            const autoMode = localStorage.getItem('wg_is_main_print_host') === 'true';
+            checkPrintQueueNow(autoMode);
+        }, 15000);
+    });
+
+    function toggleAutoPrintHost(checked) {
+        localStorage.setItem('wg_is_main_print_host', checked ? 'true' : 'false');
+        if (checked) {
+            alert('✅ เปิดโหมดเครื่องหลักรับพิมพ์อัตโนมัติแล้ว\n(กรุณาใส่กระดาษ A5 แนวนอนเตรียมไว้ในถาดเครื่องพิมพ์)');
+            checkPrintQueueNow(true);
+        }
+    }
+
+    async function checkPrintQueueNow(shouldAutoPrint = false) {
+        if (isPrintingQueueNow || !navigator.onLine || !WG_CONFIG.GOOGLE_SCRIPT_URL) return;
+        try {
+            const res = await fetch(WG_CONFIG.GOOGLE_SCRIPT_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({ action: 'FETCH_PRINT_QUEUE' })
+            });
+            const data = await res.json();
+            if (!data || data.status !== 'success') return;
+
+            const jobs = data.jobs || [];
+            const countEl = document.getElementById('pqCountText');
+            if (countEl) countEl.textContent = `${jobs.length} รายการรอพิมพ์`;
+
+            if (jobs.length === 0 || !shouldAutoPrint) return;
+
+            // ตรวจสอบว่าเปิดบนแอป Desktop ที่มีคำสั่ง silentPrintBill หรือไม่
+            if (!window.desktopAPI || !window.desktopAPI.silentPrintBill) {
+                console.log('พบคิวพิมพ์ ' + jobs.length + ' รายการ (ต้องเปิดผ่านโปรแกรมบนเครื่องหลักเพื่อสั่งพิมพ์อัตโนมัติ)');
+                return;
+            }
+
+            isPrintingQueueNow = true;
+            const printedJobIds = [];
+
+            for (const job of jobs) {
+                const printRes = await window.desktopAPI.silentPrintBill(job);
+                if (printRes && printRes.status === 'success') {
+                    printedJobIds.push(job.job_id);
+                }
+            }
+
+            if (printedJobIds.length > 0) {
+                await fetch(WG_CONFIG.GOOGLE_SCRIPT_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({
+                        action: 'MARK_PRINT_JOB_DONE',
+                        payload: { job_ids: printedJobIds }
+                    })
+                });
+                if (countEl) countEl.textContent = `${Math.max(0, jobs.length - printedJobIds.length)} รายการรอพิมพ์`;
+            }
+        } catch (e) {
+            console.log('Print queue check skipped:', e);
+        } finally {
+            isPrintingQueueNow = false;
+        }
+    }
+	
+</script>
+</body>
+</html>

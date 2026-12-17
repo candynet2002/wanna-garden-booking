@@ -1,0 +1,53 @@
+{
+  "name": "wn-stay-app",
+  "version": "2.0.0",
+  "description": "โปรแกรมบริหารจัดการห้องพักและงานบริการ Wn_stay_App",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build-win": "electron-builder --win --x64"
+  },
+  "build": {
+    "appId": "com.wannagroup.wnstayapp",
+    "productName": "Wn_stay_App",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "**/*",
+      "!export_old.js",
+      "!*.csv",
+      "!*.mdf",
+      "!*.ldf"
+    ],
+    "extraResources": [
+      {
+        "from": "../shared",
+        "to": "shared"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "WannaApp-Icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "installerIcon": "WannaApp-Icon.ico",
+      "uninstallerIcon": "WannaApp-Icon.ico",
+      "installerHeaderIcon": "WannaApp-Icon.ico"
+    }
+  },
+  "devDependencies": {
+    "electron": "^31.7.7",
+    "electron-builder": "^24.13.3"
+  },
+  "dependencies": {
+    "sql.js": "^1.17.0"
+  },
+  "allowScripts": {
+    "electron@31.0.0": true
+  }
+}
