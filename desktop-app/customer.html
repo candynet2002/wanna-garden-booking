@@ -21,12 +21,14 @@
     }
 
     * { box-sizing: border-box; font-family: 'Prompt', sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); }
+    html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text); }
+    body { display: flex; flex-direction: column; overflow: hidden; }
     .hidden { display: none !important; }
 
     /* แถบหัวด้านบนตรึงอยู่กับที่ */
     .sticky-top {
-      position: sticky; top: 0; z-index: 1000;
+      flex-shrink: 0;
+      z-index: 100;
       background: linear-gradient(135deg, #0f766e 0%, #115e59 100%);
       color: #fff; padding: 10px 18px;
       display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
@@ -43,12 +45,23 @@
     }
     .btn-nav:hover { background: rgba(255,255,255,0.28); }
 
-    .container { max-width: 1240px; margin: 0 auto; padding: 16px; }
+    /* โครงสร้างหลักล็อกส่วนบน ให้ขยับได้เฉพาะตารางระเบียนลูกค้า */
+    .container {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      max-width: 1240px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 14px 16px;
+      overflow: hidden;
+    }
 
-    /* กล่องค้นหาและจัดการไฟล์ CSV */
+    /* กล่องค้นหาและจัดการไฟล์ CSV (ตรึงอยู่กับที่ด้านบน) */
     .search-card {
+      flex-shrink: 0;
       background: var(--surface); border-radius: 14px; padding: 14px 16px;
-      border: 1px solid var(--border); box-shadow: 0 2px 6px rgba(0,0,0,0.03); margin-bottom: 16px;
+      border: 1px solid var(--border); box-shadow: 0 2px 6px rgba(0,0,0,0.03); margin-bottom: 14px;
     }
     .search-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     .search-input {
@@ -80,43 +93,67 @@
     .btn-danger-soft:hover { background: #fee2e2; }
     .btn-sm { padding: 5px 10px; font-size: 12.5px; border-radius: 7px; }
 
-    /* ฟอร์มเพิ่ม / แก้ไขข้อมูลลูกค้า */
-    .editor-card {
-      background: #fffbeb; border: 1.5px solid #fde68a; border-radius: 14px;
-      padding: 16px 20px; margin-bottom: 16px;
+    /* หน้าต่างป๊อปอัป (Modal) เพิ่ม / แก้ไขข้อมูลลูกค้า */
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 1500; padding: 16px; backdrop-filter: blur(2px);
+    }
+    .modal-box {
+      background: #ffffff; border-radius: 16px; width: 100%; max-width: 600px;
+      max-height: 92vh; overflow-y: auto; padding: 22px 24px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.22); border: 1px solid #e2e8f0;
+      animation: popIn 0.16s ease-out;
+    }
+    @keyframes popIn {
+      from { transform: scale(0.96); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+    .modal-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding-bottom: 12px; margin-bottom: 16px; border-bottom: 1px solid #e2e8f0;
     }
     .editor-grid {
       display: grid;
-      grid-template-columns: 1.5fr 1fr 1.2fr;
+      grid-template-columns: 1fr 1fr;
       gap: 12px;
-      margin-top: 10px;
-      align-items: end;
     }
-    .field label { display: block; font-size: 12.5px; font-weight: 600; color: #475569; margin-bottom: 4px; white-space: nowrap; }
+    .field label { display: block; font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 5px; }
     .field input {
-      width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px;
-      font-size: 13.5px; background: #fff;
+      width: 100%; padding: 9px 12px; border: 1.5px solid #cbd5e1; border-radius: 9px;
+      font-size: 14px; background: #fff; outline: none;
     }
+    .field input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12); }
     .field-full { grid-column: 1 / -1; }
 
-    @media (max-width: 768px) {
+    @media (max-width: 640px) {
       .editor-grid { grid-template-columns: 1fr; }
     }
 
-    /* ตารางข้อมูลลูกค้า */
+    /* กล่องตารางข้อมูลลูกค้า (เลื่อนขึ้นลงเฉพาะส่วนนี้) */
     .table-card {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
       background: var(--surface); border-radius: 14px; border: 1px solid var(--border);
       overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,0.03);
+      min-height: 0;
     }
     .table-header-info {
-      padding: 12px 16px; background: #f8fafc; border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      padding: 11px 16px; background: #f8fafc; border-bottom: 1px solid var(--border);
       display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
     }
-    .table-wrap { overflow-x: auto; }
+    .table-wrap {
+      flex: 1;
+      overflow: auto;
+    }
     table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-    th {
+    thead th {
+      position: sticky; top: 0; z-index: 10;
       background: #f1f5f9; color: #334155; font-weight: 600; text-align: left;
       padding: 11px 12px; border-bottom: 1px solid var(--border); white-space: nowrap;
+      box-shadow: 0 1px 0 var(--border);
     }
     td { padding: 10px 12px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
     tr:hover td { background: #f8fafc; }
@@ -125,7 +162,7 @@
     #print-profile-sheet { display: none; }
 
     @media print {
-      body { background: #fff !important; }
+      html, body { height: auto !important; overflow: visible !important; display: block !important; background: #fff !important; }
       .no-print { display: none !important; }
       #print-profile-sheet {
         display: block !important;
@@ -161,7 +198,7 @@
 
   <main class="container no-print">
 
-    <!-- ================= กล่องค้นหา + นำเข้า/ส่งออก CSV + เพิ่มลูกค้าใหม่ ================= -->
+    <!-- ================= กล่องค้นหา + นำเข้า/ส่งออก CSV + เพิ่มลูกค้าใหม่ (ตรึงด้านบน) ================= -->
     <div class="search-card">
       <div class="search-row">
         <input type="text" id="searchInput" class="search-input"
@@ -173,7 +210,7 @@
         <button type="button" class="btn btn-accent" onclick="openNewCustomerForm()">➕ เพิ่มลูกค้าใหม่</button>
       </div>
 
-      <!-- แถบจัดการฐานข้อมูล CSV (ย้ายมาจากหน้าออกบิล) -->
+      <!-- แถบจัดการฐานข้อมูล CSV -->
       <div class="csv-toolbar">
         <span style="font-size:12px; color:#64748b;">🗄️ จัดการไฟล์ฐานข้อมูลลูกค้า (SQLite / CSV):</span>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -188,47 +225,7 @@
       </div>
     </div>
 
-    <!-- ================= ฟอร์มเพิ่ม / แก้ไข / ลบ ข้อมูลลูกค้า ================= -->
-    <div id="customerEditorCard" class="editor-card hidden">
-      <div style="display:flex; justify-content:space-between; align-items:center;">
-        <strong id="editorTitle" style="font-size:15px; color:#b45309;">➕ เพิ่มระเบียนลูกค้าใหม่</strong>
-        <button type="button" class="btn btn-outline btn-sm" onclick="closeEditor()">✕ ปิดฟอร์ม</button>
-      </div>
-
-      <input type="hidden" id="formCusId">
-      <input type="hidden" id="formOldName">
-
-      <div class="editor-grid">
-        <div class="field">
-          <label>ชื่อลูกค้า / ชื่อบริษัท *</label>
-          <input type="text" id="formCustName" placeholder="เช่น คุณสมชาย ใจดี หรือ บริษัท เวย์คูล จำกัด">
-        </div>
-        <div class="field">
-          <label>เบอร์โทรศัพท์</label>
-          <input type="text" id="formCustPhone" placeholder="08X-XXX-XXXX">
-        </div>
-        <div class="field">
-          <label>เลขผู้เสียภาษี / บัตร ปชช. (13 หลัก)</label>
-          <input type="text" id="formCustTax" maxlength="13" placeholder="เลข 13 หลัก (ถ้ามี)">
-        </div>
-        <div class="field field-full">
-          <label>ที่อยู่สำหรับออกใบจองและใบเสร็จรับเงิน</label>
-          <input type="text" id="formCustAddress" placeholder="เลขที่ หมู่ที่ ตำบล อำเภอ จังหวัด รหัสไปรษณีย์">
-        </div>
-      </div>
-
-      <div style="margin-top:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-        <div>
-          <button type="button" id="btnDeleteCustomer" class="btn btn-danger-soft hidden" onclick="deleteCustomerRecord()">🗑️ ลบระเบียนลูกค้านี้</button>
-        </div>
-        <div style="display:flex; gap:8px;">
-          <button type="button" class="btn btn-outline" onclick="closeEditor()">ยกเลิก</button>
-          <button type="button" class="btn btn-primary" onclick="saveCustomerRecord()">💾 บันทึกระเบียนลูกค้า</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- ================= ตารางแสดงผลระเบียนลูกค้า ================= -->
+    <!-- ================= ตารางแสดงผลระเบียนลูกค้า (เลื่อนขึ้นลงได้เฉพาะส่วนนี้) ================= -->
     <div class="table-card">
       <div class="table-header-info">
         <strong id="resultSummaryText" style="font-size:14px; color:var(--primary);">พร้อมค้นหาข้อมูลระเบียนลูกค้า</strong>
@@ -260,6 +257,48 @@
     </div>
 
   </main>
+
+  <!-- ================= หน้าต่างป๊อปอัป (Modal) เพิ่ม / แก้ไข / ลบ ข้อมูลลูกค้า ================= -->
+  <div id="customerModalOverlay" class="modal-overlay hidden no-print" onclick="if(event.target===this) closeEditor()">
+    <div class="modal-box" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <strong id="editorTitle" style="font-size:17px; color:var(--primary);">➕ เพิ่มระเบียนลูกค้าใหม่</strong>
+        <button type="button" class="btn btn-outline btn-sm" onclick="closeEditor()">✕ ปิด</button>
+      </div>
+
+      <input type="hidden" id="formCusId">
+      <input type="hidden" id="formOldName">
+
+      <div class="editor-grid">
+        <div class="field field-full">
+          <label>ชื่อลูกค้า / ชื่อบริษัท <span style="color:#dc2626;">*</span></label>
+          <input type="text" id="formCustName" placeholder="เช่น คุณสมชาย ใจดี หรือ บริษัท เวย์คูล จำกัด">
+        </div>
+        <div class="field">
+          <label>เบอร์โทรศัพท์</label>
+          <input type="text" id="formCustPhone" placeholder="08X-XXX-XXXX">
+        </div>
+        <div class="field">
+          <label>เลขประจำตัวผู้เสียภาษี / บัตรประชาชน</label>
+          <input type="text" id="formCustTax" maxlength="13" placeholder="เลข 13 หลัก (ถ้ามี)">
+        </div>
+        <div class="field field-full">
+          <label>ที่อยู่สำหรับออกใบจองและใบเสร็จรับเงิน</label>
+          <input type="text" id="formCustAddress" placeholder="เลขที่ หมู่ที่ ตำบล อำเภอ จังหวัด รหัสไปรษณีย์">
+        </div>
+      </div>
+
+      <div style="margin-top:20px; padding-top:14px; border-top:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <div>
+          <button type="button" id="btnDeleteCustomer" class="btn btn-danger-soft hidden" onclick="deleteCustomerRecord()">🗑️ ลบระเบียนนี้</button>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn btn-outline" onclick="closeEditor()">ยกเลิก</button>
+          <button type="button" class="btn btn-primary" onclick="saveCustomerRecord()">✅ ตกลง / บันทึกข้อมูล</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- ================= แผ่นพิมพ์ใบระเบียนลูกค้า ================= -->
   <div id="print-profile-sheet">
@@ -313,6 +352,7 @@
     const backupFolder = localStorage.getItem('wg_local_backup_folder') || '';
     let currentUser = null;
     let searchTimer = null;
+    let cachedAllCustomers = null;
 
     window.addEventListener('DOMContentLoaded', () => {
       currentUser = WG_AUTH.requireAuth([WG_CONFIG.ROLES.STAFF, WG_CONFIG.ROLES.CEO, WG_CONFIG.ROLES.SYSADMIN]);
@@ -330,6 +370,10 @@
       document.getElementById('pStaffName').textContent = '(' + currentUser.staff_name + ')';
 
       WG_SYNC.initAutoSync();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeEditor();
     });
 
     function clearSearchToBlank() {
@@ -364,7 +408,7 @@
         } else {
           fetchAndFilterCustomers(raw);
         }
-      }, 180);
+      }, 150);
     }
 
     function buildRowHelper(map, deletedKeys) {
@@ -382,74 +426,92 @@
         const key = id || `RAW:${name}|${phone}|${tax_id}`;
         if (!map.has(key)) {
           map.set(key, { cus_id: id, name, phone, tax_id, address });
+        } else {
+          // อัปเดตข้อมูลให้สมบูรณ์ขึ้นหากรายการเดิมยังขาดเบอร์โทรหรือที่อยู่
+          const existing = map.get(key);
+          if (!existing.phone && phone) existing.phone = phone;
+          if (!existing.tax_id && tax_id) existing.tax_id = tax_id;
+          if (!existing.address && address) existing.address = address;
         }
       };
     }
 
-    async function fetchAndFilterCustomers(rawQuery) {
-      const deletedKeys = JSON.parse(localStorage.getItem('wg_deleted_customers') || '[]');
-      const map = new Map();
-      const addCustomerRow = buildRowHelper(map, deletedKeys);
-
-      const keywords = rawQuery.toLowerCase().split(/\s+/).filter(Boolean);
-      const firstWord = keywords[0] || rawQuery;
-
-      if (window.desktopAPI && window.desktopAPI.sqlSearchCustomers) {
-        try {
-          const res = await window.desktopAPI.sqlSearchCustomers(backupFolder, firstWord);
-          if (res && res.status === 'success' && Array.isArray(res.data)) {
-            res.data.forEach(addCustomerRow);
-          }
-        } catch (e) { console.log('SQLite query skipped:', e); }
+    // ดึงข้อมูลลูกค้าทั้งหมดจากทุกแหล่งแบบละเอียด (ไม่ติด Limit ของ SQLite)
+    async function gatherAllMergedCustomers(forceRefresh = false) {
+      if (cachedAllCustomers && !forceRefresh) {
+        return cachedAllCustomers;
       }
 
-      JSON.parse(localStorage.getItem('wg_custom_customers') || '[]').forEach(addCustomerRow);
-      JSON.parse(localStorage.getItem('wg_all_reservations') || '[]').forEach(r => {
-        const name = (r.cust_name || '').trim();
-        if (name && name !== 'ลูกค้าทั่วไป') {
-          addCustomerRow({ cus_id: r.cus_id || '', name, phone: r.cust_phone || '', tax_id: r.cust_tax_id || '', address: r.cust_address || '' });
-        }
-      });
-
-      let matched = Array.from(map.values()).filter(c => {
-        const combined = `${c.name} ${c.phone} ${c.tax_id} ${c.cus_id} ${c.address}`.toLowerCase();
-        return keywords.every(kw => combined.includes(kw));
-      });
-
-      matched.sort((a, b) => (a.cus_id || 'ZZZZ').localeCompare(b.cus_id || 'ZZZZ', undefined, { numeric: true }));
-      renderTableRows(matched, `ผลการค้นหา "${rawQuery}"`);
-    }
-
-    async function gatherAllMergedCustomers() {
       const deletedKeys = JSON.parse(localStorage.getItem('wg_deleted_customers') || '[]');
       const map = new Map();
       const addCustomerRow = buildRowHelper(map, deletedKeys);
 
+      // 1. ดึงจาก localStorage (ข้อมูลที่นำเข้าและบันทึกไว้)
+      JSON.parse(localStorage.getItem('wg_custom_customers') || '[]').forEach(addCustomerRow);
+
+      // 2. ดึงจาก SQLite แบบแตกช่วงรหัสละเอียดเพื่อไม่ให้ตกหล่น
       if (window.desktopAPI && window.desktopAPI.sqlSearchCustomers) {
         try {
-          const prefixes = ['%', 'C66000', 'C66001', 'C66002', 'C66003', 'C66', 'C67', 'C68', 'C69',
+          const codePrefixes = [];
+          for (let i = 0; i <= 99; i++) {
+            codePrefixes.push(`C66${String(i).padStart(3, '0')}`);
+          }
+          const otherPrefixes = [
+            '%', 'C65', 'C67', 'C68', 'C69', 'C70',
+            'คุณ', 'บริษัท', 'หจก', 'ร้าน', 'นาย', 'นาง', 'น.ส.',
             '0','1','2','3','4','5','6','7','8','9',
             'ก','ข','ค','ง','จ','ฉ','ช','ซ','ญ','ด','ต','ถ','ท','ธ','น','บ','ป','ผ','ฝ','พ','ฟ','ภ','ม','ย','ร','ล','ว','ศ','ส','ห','อ','ฮ','เ','แ','โ','ใ','ไ',
-            'A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P','Q','R','S','T','U','V','W','X','Y','Z'];
-          const results = await Promise.all(prefixes.map(p => window.desktopAPI.sqlSearchCustomers(backupFolder, p).catch(() => null)));
-          results.forEach(res => { if (res && res.status === 'success' && Array.isArray(res.data)) res.data.forEach(addCustomerRow); });
-        } catch (e) {}
+            'A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P','Q','R','S','T','U','V','W','X','Y','Z'
+          ];
+          const allPrefixes = [...codePrefixes, ...otherPrefixes];
+
+          // แบ่งยิงทีละชุด (Batch ละ 25 คำค้น) เพื่อไม่ให้ SQLite ทำงานหนักเกินไปและได้ข้อมูลครบ
+          for (let i = 0; i < allPrefixes.length; i += 25) {
+            const batch = allPrefixes.slice(i, i + 25);
+            const results = await Promise.all(
+              batch.map(p => window.desktopAPI.sqlSearchCustomers(backupFolder, p).catch(() => null))
+            );
+            results.forEach(res => {
+              if (res && res.status === 'success' && Array.isArray(res.data)) {
+                res.data.forEach(addCustomerRow);
+              }
+            });
+          }
+        } catch (e) {
+          console.error('SQLite gather error:', e);
+        }
       }
 
-      JSON.parse(localStorage.getItem('wg_custom_customers') || '[]').forEach(addCustomerRow);
+      // 3. ดึงจากประวัติการจองทั้งหมด
       JSON.parse(localStorage.getItem('wg_all_reservations') || '[]').forEach(r => {
         const name = (r.cust_name || '').trim();
-        if (name && name !== 'ลูกค้าทั่วไป') {
+        if (name && name !== 'ลูกค้าทั่วไป' && name !== 'ลูกค้า Walk-in') {
           addCustomerRow({ cus_id: r.cus_id || '', name, phone: r.cust_phone || '', tax_id: r.cust_tax_id || '', address: r.cust_address || '' });
         }
       });
 
-      return Array.from(map.values()).sort((a, b) => (a.cus_id || 'ZZZZ').localeCompare(b.cus_id || 'ZZZZ', undefined, { numeric: true }));
+      cachedAllCustomers = Array.from(map.values()).sort((a, b) => (a.cus_id || 'ZZZZ').localeCompare(b.cus_id || 'ZZZZ', undefined, { numeric: true }));
+      return cachedAllCustomers;
+    }
+
+    async function fetchAndFilterCustomers(rawQuery) {
+      const allList = await gatherAllMergedCustomers(false);
+
+      const keywords = rawQuery.toLowerCase().split(/\s+/).filter(Boolean);
+      const compactQuery = rawQuery.toLowerCase().replace(/\s+/g, '');
+
+      const matched = allList.filter(c => {
+        const combined = `${c.name} ${c.phone} ${c.tax_id} ${c.cus_id} ${c.address}`.toLowerCase();
+        const combinedCompact = combined.replace(/\s+/g, '');
+        return keywords.every(kw => combined.includes(kw)) || combinedCompact.includes(compactQuery);
+      });
+
+      renderTableRows(matched, `ผลการค้นหา "${rawQuery}"`);
     }
 
     async function loadAllExplicitly() {
       document.getElementById('resultSummaryText').textContent = 'กำลังโหลดรายชื่อทั้งหมด...';
-      const list = await gatherAllMergedCustomers();
+      const list = await gatherAllMergedCustomers(true);
       renderTableRows(list, 'รายชื่อลูกค้าทั้งหมด (เรียงตามรหัสลูกค้า)');
     }
 
@@ -484,9 +546,9 @@
       }).join('');
     }
 
-    // ================= เพิ่ม & แก้ไข & ลบ ข้อมูลลูกค้า =================
+    // ================= เปิด / ปิด หน้าต่างป๊อปอัป (Modal) เพิ่ม & แก้ไขลูกค้า =================
     function openNewCustomerForm() {
-      document.getElementById('customerEditorCard').classList.remove('hidden');
+      document.getElementById('customerModalOverlay').classList.remove('hidden');
       document.getElementById('btnDeleteCustomer').classList.add('hidden');
       document.getElementById('editorTitle').textContent = '➕ เพิ่มระเบียนลูกค้าใหม่';
       document.getElementById('formCusId').value = '';
@@ -495,11 +557,11 @@
       document.getElementById('formCustPhone').value = '';
       document.getElementById('formCustTax').value = '';
       document.getElementById('formCustAddress').value = '';
-      document.getElementById('formCustName').focus();
+      setTimeout(() => document.getElementById('formCustName').focus(), 50);
     }
 
     function openEditCustomerForm(c) {
-      document.getElementById('customerEditorCard').classList.remove('hidden');
+      document.getElementById('customerModalOverlay').classList.remove('hidden');
       document.getElementById('btnDeleteCustomer').classList.remove('hidden');
       document.getElementById('editorTitle').textContent = `✏️ แก้ไขข้อมูลลูกค้า ${c.cus_id ? '(' + c.cus_id + ')' : ''}`;
       document.getElementById('formCusId').value = c.cus_id || '';
@@ -508,11 +570,11 @@
       document.getElementById('formCustPhone').value = c.phone || '';
       document.getElementById('formCustTax').value = c.tax_id || '';
       document.getElementById('formCustAddress').value = c.address || '';
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      setTimeout(() => document.getElementById('formCustName').focus(), 50);
     }
 
     function closeEditor() {
-      document.getElementById('customerEditorCard').classList.add('hidden');
+      document.getElementById('customerModalOverlay').classList.add('hidden');
     }
 
     async function saveCustomerRecord() {
@@ -566,10 +628,12 @@
       const log = WG_AUTH.stampAction(oldName ? 'EDIT_CUSTOMER' : 'ADD_CUSTOMER', `${oldName ? 'แก้ไข' : 'เพิ่ม'}ระเบียนลูกค้า [${savedId}] ${name}`);
       WG_SYNC.saveAndQueue('SYNC_FULL_DATA', updatedResCount > 0 ? { reservations: allReservations } : {}, log);
 
+      cachedAllCustomers = null;
+      await gatherAllMergedCustomers(true);
+
       closeEditor();
       document.getElementById('searchInput').value = name;
       await fetchAndFilterCustomers(name);
-      alert(`✅ บันทึกระเบียนลูกค้า "${name}" (รหัส: ${savedId}) เรียบร้อยแล้ว`);
     }
 
     async function deleteCustomerRecord() {
@@ -602,12 +666,14 @@
       const log = WG_AUTH.stampAction('DELETE_CUSTOMER', `ลบระเบียนลูกค้าซ้ำ: [${cusId || '-'}] ${name} (${phone})`);
       WG_SYNC.saveAndQueue('SYNC_FULL_DATA', {}, log);
 
+      cachedAllCustomers = null;
+      await gatherAllMergedCustomers(true);
+
       closeEditor();
       onSearchInputChanged();
-      alert(`🗑️ ลบเฉพาะรายการที่เลือกเรียบร้อยแล้ว`);
     }
 
-    // ================= นำเข้า & ส่งออก CSV (ย้ายมาไว้ที่หน้าระเบียนลูกค้า) =================
+    // ================= นำเข้า & ส่งออก CSV (บันทึกครบทุกแถวไม่ตกหล่น) =================
     async function handleImportOldCustomersCSV(input) {
       const file = input.files[0];
       if (!file) return;
@@ -633,7 +699,7 @@
           return res;
         };
 
-        const headers = parseCSVLine(lines[0]).map(h => h.toLowerCase());
+        const headers = parseCSVLine(lines[0]).map(h => h.toLowerCase().replace(/^\ufeff/, ''));
         const idxId = headers.findIndex(h => h.includes('cus_id') || h.includes('รหัส'));
         const idxName = headers.findIndex(h => h.includes('name') || h.includes('ชื่อ'));
         const idxAddr1 = headers.findIndex(h => h === 'cus_address' || h.includes('ที่อยู่'));
@@ -644,20 +710,20 @@
         const customersToImport = [];
         for (let i = 1; i < lines.length; i++) {
           const cols = parseCSVLine(lines[i]);
-          const cusId = idxId >= 0 ? cols[idxId] : (cols[0] && cols[0].startsWith('C') ? cols[0] : '');
-          const name = idxName >= 0 ? cols[idxName] : (cusId ? cols[1] : cols[0]);
-          const addr1 = idxAddr1 >= 0 ? cols[idxAddr1] : (cusId ? cols[2] : cols[1]);
+          const cusId = idxId >= 0 ? (cols[idxId] || '') : (cols[0] && cols[0].startsWith('C') ? cols[0] : '');
+          const name = idxName >= 0 ? (cols[idxName] || '') : (cusId ? (cols[1] || '') : (cols[0] || ''));
+          const addr1 = idxAddr1 >= 0 ? (cols[idxAddr1] || '') : (cusId ? (cols[2] || '') : (cols[1] || ''));
           const addr2 = idxAddr2 >= 0 ? (cols[idxAddr2] || '') : '';
-          const phone = idxPhone >= 0 ? cols[idxPhone] : (cusId ? cols[3] : cols[2]);
-          const taxId = idxTax >= 0 ? cols[idxTax] : (cusId ? cols[4] : cols[3]);
+          const phone = idxPhone >= 0 ? (cols[idxPhone] || '') : (cusId ? (cols[3] || '') : (cols[2] || ''));
+          const taxId = idxTax >= 0 ? (cols[idxTax] || '') : (cusId ? (cols[4] || '') : (cols[3] || ''));
 
-          if (name) {
+          if (name.trim()) {
             customersToImport.push({
-              cus_id: cusId,
-              name: name,
-              address: `${addr1 || ''} ${addr2 || ''}`.trim(),
-              phone: phone || '',
-              tax_id: taxId || ''
+              cus_id: cusId.trim(),
+              name: name.trim(),
+              address: `${addr1} ${addr2}`.trim(),
+              phone: phone.trim(),
+              tax_id: taxId.trim()
             });
           }
         }
@@ -667,32 +733,40 @@
           return alert('ไม่สามารถอ่านรายชื่อลูกค้าจากไฟล์นี้ได้ กรุณาตรวจสอบหัวตารางในไฟล์ CSV');
         }
 
+        // บันทึกลง localStorage ควบคู่ไปด้วยเสมอ เพื่อให้หน้าเว็บแสดงผลครบทั้ง 300+ รายการทันที
+        const localList = JSON.parse(localStorage.getItem('wg_custom_customers') || '[]');
+        customersToImport.forEach(c => {
+          const idx = localList.findIndex(x =>
+            (c.cus_id && x.cus_id === c.cus_id) ||
+            (!c.cus_id && x.name === c.name && (x.phone || '') === c.phone)
+          );
+          if (idx >= 0) localList[idx] = c; else localList.push(c);
+        });
+        localStorage.setItem('wg_custom_customers', JSON.stringify(localList));
+
+        // ล้างรายการที่เคยลบออก หากนำเข้ากลับมาใหม่
+        localStorage.removeItem('wg_deleted_customers');
+
         if (window.desktopAPI && window.desktopAPI.sqlImportCustomersBulk) {
           const res = await window.desktopAPI.sqlImportCustomersBulk(backupFolder, customersToImport);
           if (res.status === 'success') {
-            alert(`✅ นำเข้าฐานข้อมูลลูกค้าสำเร็จ!\n• เพิ่มลูกค้าใหม่: ${res.inserted} ราย\n• อัปเดตข้อมูลเดิม: ${res.updated} ราย`);
+            alert(`✅ นำเข้าฐานข้อมูลลูกค้าสำเร็จทั้งหมด ${customersToImport.length} รายการ!\n• เพิ่มลูกค้าใหม่: ${res.inserted} ราย\n• อัปเดตข้อมูลเดิม: ${res.updated} ราย`);
           } else {
-            alert('เกิดข้อผิดพลาดในการนำเข้า: ' + res.message);
+            alert(`⚠️ บันทึกลงหน้าเว็บแล้ว ${customersToImport.length} รายการ (SQLite แจ้งเตือน: ${res.message})`);
           }
         } else {
-          // โหมดเบราว์เซอร์สำรอง
-          const localList = JSON.parse(localStorage.getItem('wg_custom_customers') || '[]');
-          customersToImport.forEach(c => {
-            const idx = localList.findIndex(x => (c.cus_id && x.cus_id === c.cus_id) || x.name === c.name);
-            if (idx >= 0) localList[idx] = c; else localList.push(c);
-          });
-          localStorage.setItem('wg_custom_customers', JSON.stringify(localList));
-          alert(`✅ นำเข้าข้อมูลลูกค้าลงเครื่องสำเร็จ ${customersToImport.length} รายการ`);
+          alert(`✅ นำเข้าข้อมูลลูกค้าสำเร็จทั้งหมด ${customersToImport.length} รายการ`);
         }
 
         input.value = '';
+        cachedAllCustomers = null;
         await loadAllExplicitly();
       };
       reader.readAsText(file, 'UTF-8');
     }
 
     async function exportCustomersToCSV() {
-      const customersList = await gatherAllMergedCustomers();
+      const customersList = await gatherAllMergedCustomers(true);
 
       if (customersList.length === 0) {
         return alert('⚠️ ไม่พบข้อมูลระเบียนลูกค้าในระบบสำหรับส่งออก');
