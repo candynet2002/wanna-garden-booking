@@ -6,7 +6,7 @@ const WG_CONFIG = {
     UPDATE_CHECK_URL: 'https://githubusercontent.com',
 
     // URL จากการ Deploy Google Apps Script (Web App)
-    GOOGLE_SCRIPT_URL: 'https://google.com',
+    GOOGLE_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbwPdMGB8-CTwte38a-jVXsOWLD5BhkYbmxPaKw5juMgbKH_g6aY-0_AN-PaB9Y-t4hyrw/exec',
 
     // ค่าเริ่มต้นของรีสอร์ท (จะถูกอัปเดตทับเมื่อดึงข้อมูลจาก Cloud สำเร็จ)
     DEFAULT_SETTINGS: {
@@ -94,11 +94,12 @@ async function checkAppVersionAndBanner() {
     const topBanner = document.createElement('div');
     topBanner.id = 'wg-version-bar';
     topBanner.className = 'no-print';
-    topBanner.style.cssText = 'background:#0f172a; color:#e2e8f0; font-size:11.5px; padding:4px 14px; display:flex; justify-content:space-between; align-items:center; z-index:10002; font-family:"Prompt",sans-serif; border-bottom:1px solid rgba(255,255,255,0.1);';
+    topBanner.style.cssText = 'position:fixed; top:0; left:0; right:0; width:100%; box-sizing:border-box; background:#0f172a; color:#e2e8f0; font-size:11.5px; padding:4px 14px; display:flex; justify-content:space-between; align-items:center; z-index:10002; font-family:"Prompt",sans-serif; border-bottom:1px solid rgba(255,255,255,0.1);';
     topBanner.innerHTML = `
         <span>🏨 Wn_stay_App <strong style="color:#38bdf8;">${currentVer}</strong> (เวอร์ชันอัปเดตล่าสุด)</span>
         <span id="wg-update-status" style="color:#4ade80; font-weight:500;">● ระบบเป็นปัจจุบัน</span>
     `;
+    document.body.style.paddingTop = '26px';
     document.body.prepend(topBanner);
 
     if (!navigator.onLine || !WG_CONFIG.UPDATE_CHECK_URL) return;
