@@ -1,5 +1,5 @@
 // wannaApp/shared/auth.js
-// ระบบยืนยันตัวตน ตรวจสอบสิทธิ์ และประทับตราชื่อผู้ปฏิบัติงาน (User Stamp)
+// ระบบยืนยันตัวตน ตรวจสอบสิทธิ์ และประทับตราชื่อ + อีเมลผู้ปฏิบัติงาน (User Stamp)
 
 const WG_AUTH = {
     STORAGE_KEY: 'wg_current_user',
@@ -8,9 +8,9 @@ const WG_AUTH = {
     setSession: function(userData) {
         const sessionData = {
             user_id: userData.user_id,
-            staff_name: userData.staff_name, // ชื่อ-นามสกุลที่จะแสดงในรายงานและบิล
+            staff_name: userData.staff_name,
             email: userData.email,
-            role: userData.role,             // 'sysadmin', 'ceo', หรือ 'staff'
+            role: userData.role,
             login_time: new Date().toISOString()
         };
         localStorage.setItem(this.STORAGE_KEY, JSON.stringify(sessionData));
@@ -22,47 +22,49 @@ const WG_AUTH = {
         return data ? JSON.parse(data) : null;
     },
 
-    // 3. ตรวจสอบการล็อกอินและสิทธิ์เข้าถึงหน้าเว็บ (เรียกใช้ทุกครั้งที่เปิดหน้า)
+    // ฟังก์ชันมาตรฐานสำหรับแสดง "ชื่อพนักงาน (อีเมล)"
+    getStaffDisplay: function(user = null) {
+        const u = user || this.getCurrentUser();
+        if (!u) return 'ไม่ระบุผู้ทำรายการ';
+        const name = u.staff_name || 'พนักงาน';
+        const email = u.email || '';
+        return email ? `${name} (${email})` : name;
+    },
+
+    // 3. ตรวจสอบการล็อกอินและสิทธิ์เข้าถึงหน้าเว็บ
     requireAuth: function(allowedRoles = []) {
         const user = this.getCurrentUser();
-        
-        // ถ้ายังไม่ล็อกอิน ให้ดีดกลับไปหน้าแรกทันที
         if (!user) {
             window.location.href = 'index.html';
             return null;
         }
-
-        // ถ้าหน้านั้นจำกัดสิทธิ์เฉพาะบางตำแหน่ง และตำแหน่งไม่ตรง ให้แจ้งเตือนและดีดออก
         if (allowedRoles.length > 0 && !allowedRoles.includes(user.role)) {
             alert('คุณไม่มีสิทธิ์เข้าถึงหน้านี้');
             this.redirectByRole(user.role);
             return null;
         }
-
         return user;
     },
 
-        // 4. พาไปยังหน้าทำงานที่ตรงกับตำแหน่งหลังล็อกอิน
+    // 4. พาไปยังหน้าทำงานที่ตรงกับตำแหน่งหลังล็อกอิน
     redirectByRole: function(role) {
         const isMobile = window.location.pathname.includes('/mobile-web/');
-
         if (role === WG_CONFIG.ROLES.SYSADMIN) {
             window.location.href = isMobile ? 'mobile-menu.html' : 'admin-settings.html';
         } else if (role === WG_CONFIG.ROLES.CEO || role === WG_CONFIG.ROLES.STAFF) {
-            // ทั้ง CEO และ Staff เมื่อล็อกอินบนคอมพิวเตอร์ จะไปเจอหน้าทางแยก work-hub.html ก่อน
             window.location.href = isMobile ? 'mobile-menu.html' : 'work-hub.html';
         }
     },
 
-
-    // 5. ฟังก์ชันประทับตราชื่อผู้ทำรายการลงในข้อมูล (User Stamp)
-    // ใช้แนบไปกับทุกรายการ เช่น รับจอง, รับเงิน, ขายสินค้า, ให้ส่วนลด, ตั้งค่าระบบ
+    // 5. ประทับตราชื่อ + อีเมลผู้ทำรายการลงในข้อมูล
     stampAction: function(actionType, details = '') {
         const user = this.getCurrentUser();
+        const staffDisplay = this.getStaffDisplay(user);
         return {
-            action_type: actionType, // เช่น 'BOOKING', 'PAYMENT', 'DISCOUNT', 'SALE', 'CANCEL', 'ADMIN_CONFIG'
+            action_type: actionType,
             staff_id: user ? user.user_id : 'UNKNOWN',
-            staff_name: user ? user.staff_name : 'ไม่ระบุผู้ทำรายการ',
+            staff_name: staffDisplay,
+            email: user ? (user.email || '') : '',
             role: user ? user.role : 'unknown',
             details: details,
             timestamp: new Date().toISOString()
