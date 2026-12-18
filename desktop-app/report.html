@@ -27,15 +27,13 @@
     }
 
     * { box-sizing: border-box; font-family: 'Prompt', sans-serif; }
-    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; overflow-x: clip; }
+    html, body { height: 100%; margin: 0; padding: 0; background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
+    body { display: flex; flex-direction: column; overflow: hidden; }
     .hidden { display: none !important; }
 
-    /* === STICKY HEADER WRAPPER (ตรึงเมนูทุกชั้นไม่ให้ขยับ) === */
+    /* === STICKY HEADER WRAPPER (ตรึงเมนูทุกชั้นไม่ให้ขยับ 100%) === */
     .sticky-header-wrapper {
-      position: sticky;
-      top: 0;
-      left: 0;
-      right: 0;
+      flex-shrink: 0;
       width: 100%;
       z-index: 1000;
       background: var(--surface);
@@ -116,13 +114,17 @@
       border-bottom: 1px solid var(--border);
     }
 
-    /* === CONTENT AREA (ส่วนเนื้อหาเลื่อนได้) === */
+    /* === CONTENT AREA (เลื่อนขึ้นลงเฉพาะส่วนเนื้อหาด้านล่าง) === */
     .main-content {
+      flex: 1;
+      overflow-y: auto;
+      width: 100%;
       max-width: 1280px;
       margin: 0 auto;
       padding: 16px;
       padding-bottom: 60px;
     }
+
 
     /* การ์ดและตาราง */
     .card {
@@ -211,6 +213,7 @@
     .bar-lbl { font-size: 11px; color: var(--text-muted); margin-top: 6px; text-align: center; white-space: nowrap; }
 
     @media print {
+	  html, body, .main-content { height: auto !important; overflow: visible !important; display: block !important; }
       .sticky-header-wrapper, .no-print { display: none !important; }
       .main-content { padding: 0; max-width: 100%; }
       .card { border: none; box-shadow: none; padding: 0; }
@@ -1104,8 +1107,8 @@
           }
         }
 
-        rows.push({
-          time: ts.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
+         rows.push({
+          time: ts.toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit', year: '2-digit' }) + ' ' + ts.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
           room: getRoomsList(r).join(', '),
           cust: getCustomerName(r),
           cash: rowCash,

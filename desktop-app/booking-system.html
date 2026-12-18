@@ -222,7 +222,7 @@
 
                             <div class="form-group" style="margin:10px 0 0 0;">
                                 <label style="font-size:13px;">แนบสลิปโอนเงินเข้าระบบ (ถ้ามี)</label>
-                                <input type="file" id="booking-slip-file" accept="image/*" capture="environment" multiple class="form-control" onchange="handleBookingSlip(this)">
+								<input type="file" id="booking-slip-file" accept="image/*" multiple class="form-control" onchange="handleBookingSlip(this)">
                             </div>
                         </div>
 						
@@ -768,6 +768,10 @@
         const existingIdx = editingBookingId ? allReservations.findIndex(r => r.booking_id === editingBookingId) : -1;
         const oldRec = existingIdx !== -1 ? allReservations[existingIdx] : null;
         const nowISO = new Date().toISOString();
+        const bkPaidAtVal = document.getElementById('bk-paid-at')?.value;
+        const resolvedPaidAt = paid > 0
+            ? (bkPaidAtVal ? new Date(bkPaidAtVal).toISOString() : (oldRec && oldRec.paid_at ? oldRec.paid_at : nowISO))
+            : null;
 
         const bookingRecord = {
             booking_id: oldRec ? oldRec.booking_id : ('BK_' + Date.now()),
@@ -792,7 +796,7 @@
             balance: balanceDue,
             cash_amount: parseFloat(document.getElementById('bk-cash-amount')?.value) || 0,
             transfer_amount: parseFloat(document.getElementById('bk-transfer-amount')?.value) || 0,
-            paid_at: paid > 0 ? nowISO : null,
+            paid_at: resolvedPaidAt,
             received_by: paid > 0 ? staffDisplay : null,
             refund_amount: oldRec ? (oldRec.refund_amount || 0) : 0,
             payment_status: payStatusVal,
@@ -1119,6 +1123,29 @@
         document.getElementById('cust-tax-id').value = res.cust_tax_id || '';
         document.getElementById('bill-discount').value = res.bill_discount || 0;
         document.getElementById('paid-amount').value = res.paid_amount || 0;
+        // ดึงยอดเงินสด / เงินโอน และวันเวลารับเงินเดิมมาแสดง
+        const savedCash = Number(res.cash_amount || 0);
+        const savedTransfer = Number(res.transfer_amount || 0);
+        if (document.getElementById('bk-chk-cash')) {
+            document.getElementById('bk-chk-cash').checked = savedCash > 0;
+            document.getElementById('bk-cash-amount').disabled = !(savedCash > 0);
+            document.getElementById('bk-cash-amount').style.background = savedCash > 0 ? '#ffffff' : '#e2e8f0';
+            document.getElementById('bk-cash-amount').value = savedCash > 0 ? savedCash : '';
+        }
+        if (document.getElementById('bk-chk-transfer')) {
+            document.getElementById('bk-chk-transfer').checked = savedTransfer > 0;
+            document.getElementById('bk-transfer-amount').disabled = !(savedTransfer > 0);
+            document.getElementById('bk-transfer-amount').style.background = savedTransfer > 0 ? '#ffffff' : '#e2e8f0';
+            document.getElementById('bk-transfer-amount').value = savedTransfer > 0 ? savedTransfer : '';
+        }
+        if (document.getElementById('bk-total-paid-display')) {
+            document.getElementById('bk-total-paid-display').innerText = (Number(res.paid_amount) || 0).toLocaleString();
+        }
+        const paidAtInput = document.getElementById('bk-paid-at');
+        if (paidAtInput) {
+            const baseDt = res.paid_at ? new Date(res.paid_at) : new Date();
+            paidAtInput.value = new Date(baseDt.getTime() - (baseDt.getTimezoneOffset() * 60000)).toISOString().slice(0, 16);
+        }
 
         reusedSlipUrl = res.slip_url || '';
         if (reusedSlipUrl && document.getElementById('slip-status-msg')) {
