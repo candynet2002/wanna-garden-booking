@@ -3,10 +3,11 @@
 
 const WG_CONFIG = {
     APP_VERSION: 'V2.0.0.1',
-    UPDATE_CHECK_URL: 'https://githubusercontent.com',
+    SYNC_INTERVAL_MS: 20000,
+    UPDATE_CHECK_URL: 'https://raw.githubusercontent.com/candynet2002/wanna-garden-booking/refs/heads/main/version.json',
 
     // URL จากการ Deploy Google Apps Script (Web App)
-    GOOGLE_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbwPdMGB8-CTwte38a-jVXsOWLD5BhkYbmxPaKw5juMgbKH_g6aY-0_AN-PaB9Y-t4hyrw/exec',
+    GOOGLE_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbysGAQe-NxkyRc1TwjfAmSnaJ6a9rCbx_R_6QQBLZ7SqiqrLBfOAF22vmsUZEhugVXZSw/exec',
 
     // ค่าเริ่มต้นของรีสอร์ท (จะถูกอัปเดตทับเมื่อดึงข้อมูลจาก Cloud สำเร็จ)
     DEFAULT_SETTINGS: {
@@ -123,3 +124,37 @@ if (document.readyState === 'loading') {
 } else {
     checkAppVersionAndBanner();
 }
+// ================= แก้บั๊กพิมพ์ตัวหนังสือลงช่อง Input ไม่ได้ในทุกหน้า (Global Focus Fix) =================
+(function enableGlobalInputFocusFix() {
+    function forceFocusInput(el) {
+        if (!el) return;
+        const tag = el.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+            if (!el.disabled && !el.readOnly) {
+                window.focus();
+                setTimeout(() => {
+                    if (document.activeElement !== el) {
+                        el.focus();
+                    }
+                }, 15);
+            }
+        }
+    }
+
+    // 1. คืน Focus ทันทีที่เปิดหน้าเว็บหรือเปลี่ยนหน้าเสร็จ
+    window.addEventListener('load', () => {
+        window.focus();
+        const firstInput = document.querySelector('input:not([type="hidden"]):not([disabled]):not([readonly])');
+        if (firstInput) setTimeout(() => firstInput.focus(), 100);
+    });
+
+    // 2. คืน Focus ทุกครั้งที่คลิกหรือแตะลงบนช่องกรอกข้อมูลใดๆ
+    document.addEventListener('mousedown', (e) => forceFocusInput(e.target), true);
+    document.addEventListener('touchstart', (e) => forceFocusInput(e.target), { capture: true, passive: true });
+
+    // 3. ป้องกันระบบ Auto-Sync 20 วินาที รีเฟรชหน้าจอทับขณะกำลังพิมพ์
+    window.isUserTyping = function() {
+        const active = document.activeElement;
+        return active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT');
+    };
+})();

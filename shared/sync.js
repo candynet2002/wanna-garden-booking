@@ -1,15 +1,17 @@
 // wannaApp/shared/sync.js
-// ระบบซิงค์ฐานข้อมูล 2 ทาง: บันทึกลงไฟล์ในเครื่อง (Desktop) + อัปเดตกับ Google Drive อัตโนมัติ
+// ระบบซิงค์ฐานข้อมูล 2 ทาง: บันทึกลงไฟล์ในเครื่อง (Desktop) + อัปเดตกับ Google Drive อัตโนมัติ (ป้องกันการยิงซ้ำ 100%)
 
 const WG_SYNC = {
     QUEUE_KEY: 'wg_offline_sync_queue',
+    isProcessing: false,
+    isPulling: false,
+    syncTimerId: null,
 
     // 1. บันทึกลงไฟล์ฐานข้อมูลในเครื่องทันที + เข้าคิวส่งขึ้น Google Drive (ยุบรวมคิวซ้ำอัตโนมัติ)
     saveAndQueue: function(actionName, payload, actionLog) {
         this.writeBackupToDisk();
 
         let queue = this.getQueue();
-        // หากเป็นคำสั่ง SYNC_FULL_DATA ให้ยุบคิว SYNC_FULL_DATA เก่าที่รอส่งทิ้ง (เก็บเฉพาะข้อมูลล่าสุดก้อนเดียว ไม่ส่งซ้ำซ้อน)
         if (actionName === 'SYNC_FULL_DATA') {
             queue = queue.filter(q => q.action !== 'SYNC_FULL_DATA');
         }
@@ -29,8 +31,7 @@ const WG_SYNC = {
         return item.id;
     },
 
-
-    // 2. เขียนไฟล์ฐานข้อมูลทั้งหมดลงฮาร์ดดิสก์ในเครื่อง (E:\wannaApp\Backup\WannaGarden_Local_DB.json)
+    // 2. เขียนไฟล์ฐานข้อมูลทั้งหมดลงฮาร์ดดิสก์ในเครื่อง
     writeBackupToDisk: async function() {
         const folderPath = WG_CONFIG.getLocalBackupFolder();
         if (!folderPath || !window.desktopAPI) return;
@@ -48,12 +49,18 @@ const WG_SYNC = {
     },
 
     getQueue: function() {
-        const data = localStorage.getItem(this.QUEUE_KEY);
-        return data ? JSON.parse(data) : [];
+        try {
+            const data = localStorage.getItem(this.QUEUE_KEY);
+            return data ? JSON.parse(data) : [];
+        } catch (e) {
+            return [];
+        }
     },
 
-    // 3. ขาขึ้น: ส่งข้อมูลที่ค้างอยู่ในคิวขึ้น Google Drive
+    // 3. ขาขึ้น: ส่งข้อมูลที่ค้างอยู่ในคิวขึ้น Google Drive (ล็อกไม่ให้ส่งซ้อนกัน)
     processQueue: async function() {
+        if (this.isProcessing) return; // ล็อกไม่ให้ยิงซ้ำระหว่างกำลังส่ง
+
         if (!navigator.onLine) {
             this.updateSyncBadge('offline');
             return;
@@ -69,36 +76,42 @@ const WG_SYNC = {
             return;
         }
 
+        this.isProcessing = true;
         this.updateSyncBadge('syncing');
         const remainingQueue = [];
 
-        for (const item of queue) {
-            try {
-                const response = await fetch(WG_CONFIG.GOOGLE_SCRIPT_URL, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({
-                        action: item.action,
-                        payload: item.payload,
-                        audit_log: item.audit_log
-                    })
-                });
-                const result = await response.json();
-                if (!result || result.status !== 'success') remainingQueue.push(item);
-            } catch (error) {
-                remainingQueue.push(item);
+        try {
+            for (const item of queue) {
+                try {
+                    const response = await fetch(WG_CONFIG.GOOGLE_SCRIPT_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify({
+                            action: item.action,
+                            payload: item.payload,
+                            audit_log: item.audit_log
+                        })
+                    });
+                    const result = await response.json();
+                    if (!result || result.status !== 'success') remainingQueue.push(item);
+                } catch (error) {
+                    remainingQueue.push(item);
+                }
             }
+            localStorage.setItem(this.QUEUE_KEY, JSON.stringify(remainingQueue));
+            this.updateSyncBadge(remainingQueue.length === 0 ? 'synced' : 'pending');
+        } finally {
+            this.isProcessing = false; // ปลดล็อกเมื่อทำงานเสร็จ
         }
-
-        localStorage.setItem(this.QUEUE_KEY, JSON.stringify(remainingQueue));
-        this.updateSyncBadge(remainingQueue.length === 0 ? 'synced' : 'pending');
     },
 
     // 4. ขาลง: ดึงรายการจองออนไลน์ใหม่จาก Google Drive ลงมาเก็บในเครื่องอัตโนมัติ
     pullUpdatesFromDrive: async function() {
+        if (this.isPulling || this.isProcessing) return; // ล็อกไม่ให้ดึงซ้อน
         if (!navigator.onLine || this.getQueue().length > 0) return;
         if (!WG_CONFIG.GOOGLE_SCRIPT_URL || WG_CONFIG.GOOGLE_SCRIPT_URL.includes('วางลิงก์')) return;
 
+        this.isPulling = true;
         try {
             const res = await fetch(WG_CONFIG.GOOGLE_SCRIPT_URL, {
                 method: 'POST',
@@ -111,7 +124,6 @@ const WG_SYNC = {
             const localRes = JSON.parse(localStorage.getItem('wg_all_reservations') || '[]');
             const driveRes = data.reservations || [];
 
-            // ถ้าบน Drive มีรายการจองมากกว่าในเครื่อง (เช่น ลูกค้าจองออนไลน์เข้ามาใหม่) ให้อัปเดตลงเครื่องทันที
             if (driveRes.length > localRes.length) {
                 localStorage.setItem('wg_all_reservations', JSON.stringify(driveRes));
                 if (data.settings) WG_CONFIG.saveSettings(data.settings);
@@ -123,6 +135,8 @@ const WG_SYNC = {
             }
         } catch (err) {
             console.log('Background pull skipped');
+        } finally {
+            this.isPulling = false;
         }
     },
 
@@ -147,13 +161,18 @@ const WG_SYNC = {
     },
 
     initAutoSync: function() {
+        if (this.syncTimerId) clearInterval(this.syncTimerId);
+
         window.addEventListener('online', () => this.processQueue());
         window.addEventListener('offline', () => this.updateSyncBadge('offline'));
 
-        setInterval(() => {
+        // บังคับเว้นระยะซิงก์อัตโนมัติทุก 20 วินาที (ขั้นต่ำ 10 วินาที ป้องกันการยิงรัว 100%)
+        const intervalMs = Math.max(10000, Number(WG_CONFIG.SYNC_INTERVAL_MS) || 20000);
+
+        this.syncTimerId = setInterval(() => {
             this.processQueue();
             this.pullUpdatesFromDrive();
-        }, WG_CONFIG.SYNC_INTERVAL_MS);
+        }, intervalMs);
 
         this.processQueue();
         this.pullUpdatesFromDrive();

@@ -16,10 +16,16 @@ const WG_AUTH = {
         localStorage.setItem(this.STORAGE_KEY, JSON.stringify(sessionData));
     },
 
-    // 2. ดึงข้อมูลผู้ที่กำลังทำงานอยู่ปัจจุบัน
+    // 2. ดึงข้อมูลผู้ที่กำลังทำงานอยู่ปัจจุบัน (ป้องกัน JSON เสียหาย)
     getCurrentUser: function() {
         const data = localStorage.getItem(this.STORAGE_KEY);
-        return data ? JSON.parse(data) : null;
+        if (!data) return null;
+        try {
+            return JSON.parse(data);
+        } catch (e) {
+            localStorage.removeItem(this.STORAGE_KEY);
+            return null;
+        }
     },
 
     // ฟังก์ชันมาตรฐานสำหรับแสดง "ชื่อพนักงาน (อีเมล)"
