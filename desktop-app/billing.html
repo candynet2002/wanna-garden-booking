@@ -495,6 +495,14 @@
     let activeCusId = '';
     let currentUser = null;
 
+    function getStaffDisplay(user) {
+        if (typeof WG_AUTH !== 'undefined' && typeof WG_AUTH.getStaffDisplay === 'function') {
+            return WG_AUTH.getStaffDisplay(user);
+        }
+        if (!user) return 'ผู้ดูแลระบบ';
+        return user.email ? `${user.staff_name} (${user.email})` : (user.staff_name || 'ผู้ดูแลระบบ');
+    }
+
     function formatThaiDateBE(isoDateStr) {
         if (!isoDateStr) return '-';
         const cleanDate = isoDateStr.split('T')[0];
@@ -603,7 +611,7 @@
         const directBillNo = localStorage.getItem('wg_open_bill_no_direct');
         if (directBillNo) {
             localStorage.removeItem('wg_open_bill_no_direct');
-            switchBillMode('custom');
+            switchBillMode('custom', true);
             await loadExistingCustomBillFromSQL(directBillNo);
         } else if (localStorage.getItem('wg_remote_print_payload')) {
             loadRemotePrintPayload();
@@ -612,7 +620,6 @@
         } else {
             switchBillMode('custom');
         }
-
 
         if (navigator.onLine && WG_CONFIG.GOOGLE_SCRIPT_URL) {
             try {
@@ -693,7 +700,7 @@
         }
     });
 
-    function switchBillMode(mode) {
+    function switchBillMode(mode, skipAutoBuild = false) {
         if (mode === 'standard') mode = 'custom';
         currentMode = mode;
 
@@ -766,15 +773,13 @@
             customHist.classList.remove('hidden');
             customHist.style.display = 'flex';
 
-            if (stdReservation && targetDocType === 'receipt') {
-                if (stdReservation.locked_bill_no) {
-                    loadExistingCustomBillFromSQL(stdReservation.locked_bill_no);
-                    return;
-                }
+            if (skipAutoBuild) return;
 
+            // ดึงข้อมูลห้องพัก จำนวนคืน และส่วนลดล่าสุดจากการจองเสมอ ไม่ว่าจะกดปุ่มมาจากหน้าไหน
+            if (stdReservation) {
                 const nights = Number(stdReservation.nights) || 1;
                 const rooms = stdReservation.rooms || [];
-                const billDiscount = Number(stdReservation.bill_discount) || 0;
+                const billDiscount = Number(stdReservation.bill_discount || stdReservation.discount || 0);
                 const autoItems = [];
 
                 rooms.forEach(r => {
@@ -798,11 +803,11 @@
                 });
 
                 activeCustomBill = {
-                    locked_bill_no: '',
+                    locked_bill_no: stdReservation.locked_bill_no || '',
                     bill_type: 'REAL',
                     booking_id: stdReservation.booking_id || '',
                     cus_id: stdReservation.cus_id || '',
-                    issue_date_iso: getTodayISO(),
+                    issue_date_iso: stdReservation.locked_bill_issue_iso || getTodayISO(),
                     check_in: stdReservation.check_in || getTodayISO(),
                     check_out: stdReservation.check_out || getTodayISO(),
                     nights: nights,
@@ -854,7 +859,17 @@
 
     async function loadExistingCustomBillFromSQL(billNo) {
         if (!billNo) return;
-        // 1. ค้นหาจาก SQLite
+        // 1. ค้นหาจากสำเนาฉบับเต็มในเครื่อง (wg_archived_receipts) ก่อน เพื่อให้ได้รายการครบและไม่โดนหารเฉลี่ย
+        const archive = JSON.parse(localStorage.getItem('wg_archived_receipts') || '[]');
+        const found = archive.find(b => b.locked_bill_no === billNo);
+        if (found) {
+            activeCustomBill = found;
+            setSelectedCusIdBadge(found.cus_id || '');
+            loadCustomBillObjectToForm(activeCustomBill);
+            return;
+        }
+
+        // 2. ค้นหาจาก SQLite
         if (window.desktopAPI && window.desktopAPI.sqlGetBillByNo) {
             const res = await window.desktopAPI.sqlGetBillByNo(backupFolder, billNo);
             if (res.status === 'success' && res.header) {
@@ -886,52 +901,13 @@
             }
         }
 
-        // 2. ค้นหาจากสำเนาในเครื่อง (wg_archived_receipts)
-        const archive = JSON.parse(localStorage.getItem('wg_archived_receipts') || '[]');
-        const found = archive.find(b => b.locked_bill_no === billNo);
-        if (found) {
-            activeCustomBill = found;
-            setSelectedCusIdBadge(found.cus_id || '');
-            loadCustomBillObjectToForm(activeCustomBill);
-            return;
-        }
-
-        // 3. สำรองสำหรับบิลเก่าที่พิมพ์ไว้ก่อนอัปเดต: ดึงจากรายการจองเดิมพร้อมเลขบิลที่ล็อกไว้แล้ว
-        if (stdReservation) {
-            const nights = Number(stdReservation.nights) || 1;
-            const rooms = stdReservation.rooms || [];
-            const autoItems = [];
-            rooms.forEach(r => {
-                autoItems.push({ name: `ค่าห้องพัก ${r.room_name}`, nights: nights, unit_price: Number(r.custom_price) || 0 });
-                if (r.services) {
-                    for (const [srvId, qty] of Object.entries(r.services)) {
-                        const srv = (settings.services || []).find(s => s.id === srvId);
-                        if (srv && qty > 0) autoItems.push({ name: `${srv.name} (ห้อง ${r.room_name} x${qty})`, nights: nights, unit_price: srv.price * qty });
-                    }
-                }
-            });
-            activeCustomBill = {
-                locked_bill_no: billNo,
-                bill_type: 'REAL',
-                booking_id: stdReservation.booking_id || '',
-                cus_id: stdReservation.cus_id || '',
-                issue_date_iso: stdReservation.locked_bill_issue_iso || getTodayISO(),
-                check_in: stdReservation.check_in || getTodayISO(),
-                check_out: stdReservation.check_out || getTodayISO(),
-                nights: nights,
-                discount: Number(stdReservation.bill_discount) || 0,
-                cust_name: stdReservation.cust_name || '',
-                cust_phone: stdReservation.cust_phone || '',
-                cust_address: stdReservation.cust_address || '',
-                cust_tax_id: stdReservation.cust_tax_id || '',
-                extra_remark: stdReservation.locked_bill_extra_remark || '',
-                items: autoItems
-            };
-            setSelectedCusIdBadge(activeCustomBill.cus_id);
-            loadCustomBillObjectToForm(activeCustomBill);
+        // 3. สำรอง: ดึงจากรายการจองที่ผูกกับเลขบิลนี้
+        const matchedRes = stdReservation || allReservations.find(r => r.locked_bill_no === billNo);
+        if (matchedRes) {
+            stdReservation = matchedRes;
+            switchBillMode('custom');
         }
     }
-
 
     function loadCustomBillObjectToForm(bill) {
         document.getElementById('inp-cust-name').value = bill.cust_name || '';
@@ -947,10 +923,10 @@
 
         if (bill.locked_bill_no) {
             document.getElementById('doc-bill-no').textContent = bill.locked_bill_no;
-            document.getElementById('lock-status-text').innerHTML = `🔒 เอกสารถูกล็อกเลขใน SQLite แล้ว (<strong>${bill.locked_bill_no}</strong>)`;
+            document.getElementById('lock-status-text').innerHTML = `🔒 เอกสารถูกล็อกเลขแล้ว (<strong>${bill.locked_bill_no}</strong>)`;
         } else {
             document.getElementById('doc-bill-no').textContent = 'รออนุมัติพิมพ์';
-            document.getElementById('lock-status-text').innerHTML = '📝 โหมดบิล — ค้นหาลูกค้าจาก SQLite เลือกห้อง และปรับแก้ราคาได้อิสระ';
+            document.getElementById('lock-status-text').innerHTML = '📝 โหมดบิล — ค้นหาลูกค้า เลือกห้อง และปรับแก้ราคาได้อิสระ';
         }
 
         renderCustomEditTable();
@@ -1100,7 +1076,7 @@
         if ((currentMode === 'voucher' || currentMode === 'standard') && stdReservation) {
             nightsCount = stdReservation.nights || 1;
             const rooms = stdReservation.rooms || [];
-            billDiscount = Number(stdReservation.bill_discount) || 0;
+            billDiscount = Number(stdReservation.bill_discount || stdReservation.discount || 0);
 
             rooms.forEach(r => {
                 const rawRoomTotal = (r.custom_price || 0) * nightsCount;
@@ -1325,6 +1301,7 @@
         const cTax = document.getElementById('inp-cust-tax').value.trim();
         const issueISO = document.getElementById('inp-issue-date').value || getTodayISO();
         const extraRemark = document.getElementById('inp-extra-remark').value.trim();
+        const staffDisplay = getStaffDisplay(currentUser);
 
         document.getElementById('doc-issuer-fullname').textContent = `(${currentUser.staff_name})`;
 
@@ -1370,7 +1347,7 @@
 
             const rawSum = activeCustomBill.items.reduce((sum, it) => sum + (it.nights * it.unit_price), 0);
             const discAmt = Number(activeCustomBill.discount) || 0;
-            const resolvedBillType = activeCustomBill.bill_type || (stdReservation && targetDocType === 'receipt' ? 'REAL' : 'CLAIM');
+            const resolvedBillType = activeCustomBill.bill_type || (stdReservation ? 'REAL' : 'CLAIM');
             const resolvedBookingId = activeCustomBill.booking_id || (stdReservation ? (stdReservation.booking_id || '') : '');
 
             activeCustomBill.bill_type = resolvedBillType;
@@ -1382,17 +1359,20 @@
             activeCustomBill.cust_tax_id = cTax;
             activeCustomBill.issue_date_iso = issueISO;
             activeCustomBill.extra_remark = extraRemark;
-            activeCustomBill.issued_by = currentUser.staff_name;
+            activeCustomBill.issued_by = staffDisplay;
             activeCustomBill.net_total = Math.max(0, rawSum - discAmt);
 
             if (!activeCustomBill.locked_bill_no) {
                 activeCustomBill.locked_bill_no = generateThaiMonthlyDocNo('WN');
             }
 
-            if (stdReservation && targetDocType === 'receipt') {
+            if (stdReservation && resolvedBillType === 'REAL') {
                 stdReservation.locked_bill_no = activeCustomBill.locked_bill_no;
                 stdReservation.locked_bill_issue_iso = issueISO;
                 stdReservation.locked_bill_extra_remark = extraRemark;
+                stdReservation.bill_discount = discAmt;
+                stdReservation.net_total = activeCustomBill.net_total;
+                stdReservation.printed_by = staffDisplay;
                 localStorage.setItem('wg_all_reservations', JSON.stringify(allReservations));
             }
 
@@ -1423,7 +1403,7 @@
                     auto_remark: autoRem,
                     extra_remark: extraRemark,
                     net_total: activeCustomBill.net_total,
-                    issued_by: currentUser.staff_name
+                    issued_by: staffDisplay
                 }, detailItems);
             }
 
@@ -1471,7 +1451,7 @@
             paper_mode: paperMode,
             cust_name: cName,
             net_total: netTotalVal,
-            sent_by: (currentUser && currentUser.staff_name) ? currentUser.staff_name : 'พนักงาน',
+            sent_by: getStaffDisplay(currentUser),
             bill_data: {
                 doc_no: docNo,
                 doc_type: currentMode,
@@ -1554,4 +1534,3 @@
 </script>
 </body>
 </html>
-

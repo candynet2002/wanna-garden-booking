@@ -27,16 +27,19 @@
     }
 
     * { box-sizing: border-box; font-family: 'Prompt', sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
+    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; overflow-x: clip; }
     .hidden { display: none !important; }
 
-    /* === STICKY HEADER WRAPPER (ตรึงทั้งหมดด้านบน) === */
+    /* === STICKY HEADER WRAPPER (ตรึงเมนูทุกชั้นไม่ให้ขยับ) === */
     .sticky-header-wrapper {
       position: sticky;
       top: 0;
+      left: 0;
+      right: 0;
+      width: 100%;
       z-index: 1000;
       background: var(--surface);
-      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
       border-bottom: 1px solid var(--border);
     }
 
@@ -71,7 +74,7 @@
     }
     .btn-top:hover { background: rgba(255,255,255,0.28); }
 
-    /* แถวที่ 2: เมนูหลัก 6 หมวด (เลื่อนซ้ายขวาได้บนมือถือ) */
+    /* แถวที่ 2: เมนูหลัก 6 หมวด (ตรึงอยู่กับที่) */
     .main-nav {
       display: flex;
       overflow-x: auto;
@@ -102,7 +105,7 @@
       background: var(--primary-light);
     }
 
-    /* แถวที่ 3: เมนูย่อย & ตัวกรองเฉพาะหมวด (ตรึงติดกันด้านบน) */
+    /* แถวที่ 3: เมนูย่อย & ตัวกรองเฉพาะหมวด (ตรึงติดกันด้านบนไม่ขยับ) */
     .sub-filter-bar {
       background: #f1f5f9;
       padding: 10px 16px;
@@ -121,7 +124,7 @@
       padding-bottom: 60px;
     }
 
-    /* การ์ดและตารางสไตล์มินิมอลอ่านง่าย */
+    /* การ์ดและตาราง */
     .card {
       background: var(--surface);
       border-radius: 14px;
@@ -148,8 +151,7 @@
     .kpi-val { font-size: 20px; font-weight: 700; color: var(--text); }
     .kpi-sub { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
 
-    /* ปุ่มและอินพุต */
-    .pill-group { display: flex; gap: 6px; flex-wrap: wrap; }
+    .pill-group { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
     .pill-btn {
       padding: 6px 12px;
       border-radius: 20px;
@@ -189,7 +191,6 @@
     .btn-outline { background: #fff; border: 1px solid var(--border); color: var(--text); }
     .btn-sm { padding: 4px 9px; font-size: 12px; }
 
-    /* ตารางอ่านง่าย */
     .table-wrap { overflow-x: auto; border-radius: 10px; border: 1px solid var(--border); }
     table { width: 100%; border-collapse: collapse; font-size: 13px; background: #fff; }
     th { background: #f8fafc; color: var(--text-muted); font-weight: 600; text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
@@ -203,16 +204,11 @@
     .badge-warn { background: var(--warning-bg); color: var(--warning); }
     .badge-info { background: #eff6ff; color: #2563eb; }
 
-    /* กราฟแท่ง CSS สวยงาม */
     .chart-box { display: flex; align-items: flex-end; gap: 8px; height: 210px; padding: 24px 10px 10px 10px; border-bottom: 1px solid var(--border); overflow-x: auto; position: relative; }
     .bar-col { flex: 1; min-width: 42px; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; }
     .bar-val { font-size: 10.5px; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; }
     .bar-fill { width: 100%; max-width: 38px; border-radius: 6px 6px 0 0; transition: height 0.4s ease; min-height: 4px; }
     .bar-lbl { font-size: 11px; color: var(--text-muted); margin-top: 6px; text-align: center; white-space: nowrap; }
-
-    /* Modal */
-    .modal-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,0.55); z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 16px; }
-    .modal-card { background: #fff; border-radius: 16px; max-width: 480px; width: 100%; padding: 20px; max-height: 90vh; overflow-y: auto; }
 
     @media print {
       .sticky-header-wrapper, .no-print { display: none !important; }
@@ -225,7 +221,6 @@
 
   <!-- ================= แถบเมนูตรึงด้านบนทั้งหมด ================= -->
   <header class="sticky-header-wrapper">
-    <!-- แถว 1: หัวข้อและปุ่มระบบ -->
     <div class="top-bar">
       <div class="brand-box">
         <img id="navLogo" src="" alt="Logo" class="brand-logo hidden">
@@ -242,20 +237,17 @@
       </div>
     </div>
 
-    <!-- แถว 2: เมนูหลัก 6 หมวด -->
     <nav class="main-nav" id="mainNavBar">
       <button class="nav-item active" id="nav-billing" onclick="switchMainTab('billing')">1. ระบบบิล & ใบจอง</button>
       <button class="nav-item ceo-only hidden" id="nav-finance" onclick="switchMainTab('finance')">2. รายงานการเงิน</button>
       <button class="nav-item ceo-only hidden" id="nav-rooms" onclick="switchMainTab('rooms')">3. สถานะ & รายได้ห้อง</button>
-	  <!-- ตัวอย่างปุ่มเมนูแท็บหมวด 4 -->
-	  <button class="nav-item" id="nav-unpaid" onclick="switchMainTab('unpaid')">
-      ⏳ ค้างชำระถึงวันนี้ <span class="badge badge-unpaid" id="badgeUnpaidCount">0</span>
-	  </button>
+      <button class="nav-item" id="nav-unpaid" onclick="switchMainTab('unpaid')">
+        ⏳ ค้างชำระถึงวันนี้ <span class="badge badge-unpaid" id="badgeUnpaidCount">0</span>
+      </button>
       <button class="nav-item ceo-only hidden" id="nav-staff" onclick="switchMainTab('staff')">5. การทำงานพนักงาน</button>
       <button class="nav-item ceo-only hidden" id="nav-edits" onclick="switchMainTab('edits')">6. แก้ไข & ส่วนลด</button>
     </nav>
 
-    <!-- แถว 3: แถบตัวกรองย่อย (เปลี่ยนอัตโนมัติตามหมวดที่เลือก และตรึงอยู่กับที่) -->
     <div class="sub-filter-bar" id="subFilterContainer">
       <!-- ตัวกรองหมวด 1: ระบบบิล -->
       <div id="sub-billing" class="sub-panel pill-group" style="width:100%; justify-content:space-between;">
@@ -335,7 +327,7 @@
 
       <!-- ตัวกรองหมวด 5: การทำงานพนักงาน -->
       <div id="sub-staff" class="sub-panel pill-group hidden" style="width:100%; justify-content:space-between;">
-        <span style="font-size:13px; font-weight:600;">🛡 บันทึกการทำงานพนักงาน</span>
+        <span style="font-size:13px; font-weight:600;">🛡 บันทึกการทำงานพนักงาน (แสดงชื่อคู่กับอีเมลล็อกอิน)</span>
         <div class="pill-group">
           <select id="staffRangeType" class="ctrl-input" onchange="renderStaffSection()">
             <option value="day">รายวัน</option>
@@ -365,12 +357,12 @@
       </div>
     </div>
   </header>
-  <!-- ================= พื้นที่เนื้อหาเลื่อนดูได้ (Scrollable Content) ================= -->
+
+  <!-- ================= พื้นที่เนื้อหาเลื่อนดูได้ ================= -->
   <main class="main-content">
 
     <!-- ==================== หมวดที่ 1: ระบบบิล & ใบจอง ==================== -->
     <section id="sec-billing" class="report-section">
-      <!-- 1.1 ทะเบียนใบเสร็จรับเงิน (ดึงเฉพาะบิลที่ออกเลข WN- และบันทึกแล้ว) -->
       <div id="panel-receipt">
         <div class="kpi-grid">
           <div class="kpi-card" style="border-left: 4px solid var(--primary);">
@@ -388,7 +380,7 @@
         <div class="card">
           <div class="card-title">
             <span id="receiptTableTitle">🧾 ทะเบียนใบเสร็จรับเงินตามวันที่ / เดือน / ปี ที่ออกเอกสาร</span>
-            <span style="font-size:12px; color:var(--text-muted); font-weight:400;">* กด "เปิดดู / แก้ไข & พิมพ์" เพื่อดึงข้อมูลบิลเดิมไปแก้ไขหรือพิมพ์ซ้ำ</span>
+            <span style="font-size:12px; color:var(--text-muted); font-weight:400;">* กด "ดูบิล / แก้ไข & พิมพ์" เพื่อดึงข้อมูลบิลเดิมไปแก้ไขหรือพิมพ์ซ้ำ</span>
           </div>
           <div class="table-wrap">
             <table>
@@ -411,7 +403,6 @@
         </div>
       </div>
 
-      <!-- 1.2 ใบจอง (เรียงตามคิวจองจริง + ตรวจจองชน) -->
       <div id="panel-voucher" class="hidden">
         <div id="doubleBookingAlert" class="card hidden" style="background:var(--danger-bg); border-color:#fecaca; color:var(--danger);">
           <strong>🚨 แจ้งเตือนพบรายการจองซ้ำซ้อน (ห้องและวันเข้าพักชนกัน):</strong>
@@ -446,10 +437,8 @@
       </div>
     </section>
 
-
-    <!-- ==================== หมวดที่ 2: รายงานการเงิน ==================== -->
+    <!-- ==================== หมวดที่ 2: รายงานการเงิน (แยกคอลัมน์เงินสด & เงินโอน) ==================== -->
     <section id="sec-finance" class="report-section hidden">
-      <!-- 2.1 สรุปกะ & วันโรงแรม (07:30 - 07:29 น.) -->
       <div id="panel-fin-shift">
         <div class="kpi-grid">
           <div class="kpi-card" style="border-left: 4px solid #16a34a;">
@@ -470,7 +459,7 @@
         </div>
 
         <div class="card">
-          <div class="card-title">รายละเอียดการรับเงินในรอบกะที่เลือก</div>
+          <div class="card-title">รายละเอียดการรับเงินในรอบกะที่เลือก (แยกช่องเงินสด และ เงินโอน)</div>
           <div class="table-wrap">
             <table>
               <thead>
@@ -478,8 +467,9 @@
                   <th>เวลาทำรายการ</th>
                   <th>ห้องพัก</th>
                   <th>ชื่อลูกค้า</th>
-                  <th>ช่องทางชำระ</th>
-                  <th>ยอดรับจริง (บาท)</th>
+                  <th style="text-align:right; color:#15803d;">💵 เงินสด (บาท)</th>
+                  <th style="text-align:right; color:#1d4ed8;">📱 เงินโอน (บาท)</th>
+                  <th style="text-align:right;">💎 รวมรับจริง (บาท)</th>
                   <th>ผู้รับเงิน</th>
                 </tr>
               </thead>
@@ -489,7 +479,6 @@
         </div>
       </div>
 
-      <!-- 2.2 กราฟแสดงรายได้ & คำแนะนำโปรโมชั่น -->
       <div id="panel-fin-graph" class="hidden">
         <div class="kpi-grid">
           <div class="kpi-card">
@@ -610,7 +599,7 @@
             <thead>
               <tr>
                 <th>วัน - เวลา</th>
-                <th>ชื่อพนักงาน</th>
+                <th>ชื่อพนักงาน & อีเมลล็อกอิน</th>
                 <th>ตำแหน่ง</th>
                 <th>ประเภทคำสั่ง</th>
                 <th>รายละเอียดรายการ</th>
@@ -705,6 +694,7 @@
       return String(r.rooms || r.room || r.room_name || 'ไม่ระบุ').split(',').map(x => x.trim()).filter(Boolean);
     }
 
+    // ตรวจสอบสถานะการชำระเงินให้ตรงกับ counter.html และ WG_CONFIG 100%
     function isBookingPaid(r) {
       const st = String(r.payment_status || r.paymentStatus || '').toLowerCase();
       const total = Number(r.net_total || r.total_price || 0);
@@ -771,7 +761,7 @@
       WG_SYNC.initAutoSync();
       await loadAllData();
     });
-	
+
     function safeRenderAll() {
       try { if (typeof renderBillingSection === 'function') renderBillingSection(); } catch (e) { console.error(e); }
       try { if (typeof renderFinanceShift === 'function') renderFinanceShift(); } catch (e) { console.error(e); }
@@ -826,16 +816,12 @@
           }
         } catch (e) { console.log('Offline cache used:', e); }
       }
-	renderBillingSection();
-	renderUnpaidSection();
     }
 
     async function syncAllNow() {
-      // 1. หากมีข้อมูลใหม่ที่เพิ่งกดแก้ไข/รับชำระเงินค้างส่งในคิว ให้ส่งขึ้นคลาวด์ให้เสร็จก่อน!
       if (typeof WG_SYNC !== 'undefined' && WG_SYNC.processQueue) {
         await WG_SYNC.processQueue();
       }
-      // 2. เช็กซ้ำว่ายังมีคิวค้างส่งเหลืออยู่ไหม ถ้ายังมีคิวค้าง ห้ามดึงข้อมูลเก่าลงมาทับเด็ดขาด
       const pendingQueue = WG_SYNC.getQueue();
       if (pendingQueue.length > 0) {
         alert('⏳ ระบบกำลังทยอยส่งข้อมูลที่เพิ่งแก้ไขขึ้นคลาวด์ กรุณารอสักครู่แล้วลองใหม่อีกครั้งครับ');
@@ -868,7 +854,6 @@
       }
     }
 
-
     // ================= NAVIGATION (STICKY TABS) =================
     function switchMainTab(tab) {
       currentMainTab = tab;
@@ -884,7 +869,7 @@
       renderAllSections();
     }
 
-    // ================= หมวด 1: ระบบบิล & ใบจอง =================
+    // ================= หมวด 1: ระบบบิล & ใบจอง (แก้ปัญหาบิลหลายห้องโดนหารเฉลี่ย 811.111) =================
     function switchBillingSub(sub) {
       currentBillingSub = sub;
       document.getElementById('btnSubReceipt').classList.toggle('active', sub === 'receipt');
@@ -898,12 +883,11 @@
       const period = document.getElementById('billPeriodType').value;
       const refDate = document.getElementById('billRefDate').value;
 
-      // 1.1 ทะเบียนใบเสร็จรับเงิน (ดึงเฉพาะบิลที่กดบันทึกและออกเลข WN- แล้วเท่านั้น)
       const billMap = new Map();
 
-      // ดึงจากฐานข้อมูลบิลแยกที่บันทึกไว้ (wg_custom_bills / wg_archived_receipts)
+      // 1. ดึงจากทะเบียนใบเสร็จฉบับเต็มในเครื่อง (wg_archived_receipts) ก่อนเสมอ เพื่อได้ครบทุกห้องและยอดรวมทั้งบิลจริง
       const archivedBills = JSON.parse(localStorage.getItem('wg_archived_receipts') || '[]');
-      [...allSavedBills, ...archivedBills].forEach(b => {
+      archivedBills.forEach(b => {
         const bNo = (b.locked_bill_no || b.bill_no || '').trim();
         if (!bNo) return;
         const issueDate = normalizeDateStr(b.issue_date_iso || b.bill_date_iso || b.bill_date || '');
@@ -922,7 +906,7 @@
         });
       });
 
-      // ดึงเพิ่มเติมจากรายการจองที่มีการกดบันทึกออกเลขบิล (locked_bill_no) แล้ว
+      // 2. ดึงเพิ่มเติมจากรายการจองที่มีการล็อกเลขบิล (locked_bill_no) แล้ว (ได้ยอดรวมทั้งบิลและห้องครบทุกห้องเช่นกัน)
       allReservations.forEach(r => {
         const bNo = (r.locked_bill_no || '').trim();
         if (!bNo || billMap.has(bNo)) return;
@@ -939,14 +923,33 @@
         });
       });
 
-      // กรองตามช่วงเวลาที่เลือก (รายวัน / รายสัปดาห์ / รายเดือน / รายปี) และเรียงจากเลขบิลล่าสุด
+      // 3. ดึงจาก allSavedBills เฉพาะเลขบิลที่ยังไม่มีใน 2 ข้อบน (ไม่ให้ค่าเฉลี่ยจากชีตมาทับบิลหลายห้อง)
+      allSavedBills.forEach(b => {
+        const bNo = (b.locked_bill_no || b.bill_no || '').trim();
+        if (!bNo || billMap.has(bNo)) return;
+        const issueDate = normalizeDateStr(b.issue_date_iso || b.bill_date_iso || b.bill_date || '');
+        const roomsTxt = Array.isArray(b.items)
+          ? b.items.map(it => it.name.replace('ค่าห้องพัก ', '')).join(', ')
+          : (b.rooms || b.room_name || '-');
+        billMap.set(bNo, {
+          bill_no: bNo,
+          issue_date: issueDate,
+          rooms: roomsTxt,
+          cust_name: b.cust_name || b.customer_name || '-',
+          net_total: Number(b.net_total || b.total_amount || 0),
+          issued_by: b.issued_by || '-',
+          booking_id: b.booking_id || '',
+          source_type: 'CLOUD_BILL'
+        });
+      });
+
       const targetReceipts = Array.from(billMap.values())
         .filter(b => isInPeriod(b.issue_date, period, refDate))
         .sort((a, b) => b.bill_no.localeCompare(a.bill_no, undefined, { numeric: true }));
 
       const sumRec = targetReceipts.reduce((s, b) => s + b.net_total, 0);
       document.getElementById('kpiReceiptCount').innerText = targetReceipts.length + ' ใบ';
-      document.getElementById('kpiReceiptSum').innerText = sumRec.toLocaleString() + ' ฿';
+      document.getElementById('kpiReceiptSum').innerText = sumRec.toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' ฿';
 
       const recTbody = document.getElementById('receiptTbody');
       recTbody.innerHTML = targetReceipts.length === 0
@@ -957,13 +960,12 @@
               '<td>' + (b.issue_date || '-') + '</td>' +
               '<td><strong>' + b.rooms + '</strong></td>' +
               '<td>' + b.cust_name + '</td>' +
-              '<td style="font-weight:600;">' + b.net_total.toLocaleString() + ' ฿</td>' +
+              '<td style="font-weight:600;">' + b.net_total.toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' ฿</td>' +
               '<td>' + b.issued_by + '</td>' +
               '<td><button class="btn btn-primary btn-sm" onclick="openArchivedBillForEdit(\'' + b.bill_no + '\', \'' + b.booking_id + '\')">🖨️ ดูบิล / แก้ไข & พิมพ์</button></td>' +
             '</tr>';
           }).join('');
 
-      // 1.2 ใบจอง (เรียงตามเวลาบันทึกจองจริง + เช็กจองซ้ำซ้อน)
       const vouchers = allReservations.filter(r => (r.status || '').toLowerCase() !== 'cancelled')
         .filter(r => isInPeriod(normalizeDateStr(r.created_at || r.booking_date || r.check_in), period, refDate))
         .sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
@@ -1014,7 +1016,6 @@
           }).join('');
     }
 
-    // เปิดบิลเดิมขึ้นมาดู แก้ไข และสั่งพิมพ์ซ้ำในหน้า billing.html
     function openArchivedBillForEdit(billNo, bookingId) {
       localStorage.setItem('wg_open_bill_no_direct', billNo);
       if (bookingId) {
@@ -1033,7 +1034,7 @@
       window.open('billing.html', '_blank');
     }
 
-    // ================= หมวด 2: รายงานการเงิน =================
+    // ================= หมวด 2: รายงานการเงิน (แยกคอลัมน์เงินสด & เงินโอน) =================
     function switchFinanceSub(sub) {
       currentFinanceSub = sub;
       document.getElementById('btnFinShift').classList.toggle('active', sub === 'shift');
@@ -1079,27 +1080,36 @@
         const paidAmt = isBookingPaid(r) ? total : Number(r.paid_amount || 0);
         if (paidAmt <= 0) return;
 
-        // รองรับการแยกเงินสดและเงินโอนในบิลเดียว (เช่น 550 โอน 200 เงินสด 350)
         const cPart = Number(r.cash_amount || 0);
         const tPart = Number(r.transfer_amount || 0);
-        let methodLabel = '';
+        let rowCash = 0;
+        let rowTransfer = 0;
 
         if (cPart > 0 || tPart > 0) {
+          rowCash = cPart;
+          rowTransfer = tPart;
           if (cPart > 0) { cashSum += cPart; cashCnt++; }
           if (tPart > 0) { trfSum += tPart; trfCnt++; }
-          methodLabel = (cPart > 0 ? 'สด ' + cPart + '฿ ' : '') + (tPart > 0 ? 'โอน ' + tPart + '฿' : '');
         } else {
           const m = String(r.payment_method || r.pay_method || '').toLowerCase();
           const isTrf = m.includes('transfer') || m.includes('โอน') || m.includes('qr') || r.slip_url;
-          if (isTrf) { trfSum += paidAmt; trfCnt++; methodLabel = '📱 เงินโอน'; }
-          else { cashSum += paidAmt; cashCnt++; methodLabel = '💵 เงินสด'; }
+          if (isTrf) {
+            rowTransfer = paidAmt;
+            trfSum += paidAmt;
+            trfCnt++;
+          } else {
+            rowCash = paidAmt;
+            cashSum += paidAmt;
+            cashCnt++;
+          }
         }
 
         rows.push({
           time: ts.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
           room: getRoomsList(r).join(', '),
           cust: getCustomerName(r),
-          method: methodLabel,
+          cash: rowCash,
+          transfer: rowTransfer,
           amt: paidAmt,
           staff: r.received_by || r.staff_name || r.created_by || '-'
         });
@@ -1112,8 +1122,18 @@
       document.getElementById('finTotalSum').innerText = (cashSum + trfSum).toLocaleString() + ' ฿';
 
       document.getElementById('finShiftTbody').innerHTML = rows.length === 0
-        ? '<tr><td colspan="6" style="text-align:center;">ไม่มีรายการรับเงินในช่วงเวลานี้</td></tr>'
-        : rows.map(x => '<tr><td>' + x.time + ' น.</td><td><strong>' + x.room + '</strong></td><td>' + x.cust + '</td><td>' + x.method + '</td><td style="font-weight:600; color:var(--primary);">' + x.amt.toLocaleString() + ' ฿</td><td>' + x.staff + '</td></tr>').join('');
+        ? '<tr><td colspan="7" style="text-align:center;">ไม่มีรายการรับเงินในช่วงเวลานี้</td></tr>'
+        : rows.map(x =>
+            '<tr>' +
+              '<td>' + x.time + ' น.</td>' +
+              '<td><strong>' + x.room + '</strong></td>' +
+              '<td>' + x.cust + '</td>' +
+              '<td style="text-align:right; color:#15803d; font-weight:600;">' + (x.cash > 0 ? x.cash.toLocaleString() + ' ฿' : '-') + '</td>' +
+              '<td style="text-align:right; color:#1d4ed8; font-weight:600;">' + (x.transfer > 0 ? x.transfer.toLocaleString() + ' ฿' : '-') + '</td>' +
+              '<td style="text-align:right; font-weight:700; color:var(--primary);">' + x.amt.toLocaleString() + ' ฿</td>' +
+              '<td>' + x.staff + '</td>' +
+            '</tr>'
+          ).join('');
     }
 
     function renderFinanceGraph() {
@@ -1153,7 +1173,7 @@
         document.getElementById('finGraphMax').innerText = '-';
         document.getElementById('finGraphMin').innerText = '-';
         document.getElementById('finGraphAvg').innerText = '0 ฿';
-        document.getElementById('promoAdviceText').innerText = 'ยังไม่พบข้อมูลเพียงพอสำหรับวิเคราะห์โปรโมชั่นในช่วยเวลาที่เลือก';
+        document.getElementById('promoAdviceText').innerText = 'ยังไม่พบข้อมูลเพียงพอสำหรับวิเคราะห์โปรโมชั่นในช่วงเวลาที่เลือก';
         return;
       }
 
@@ -1169,7 +1189,6 @@
       document.getElementById('finGraphMin').innerText = minKey + ' (' + minV.toLocaleString() + ' ฿)';
       document.getElementById('finGraphAvg').innerText = Math.round(avgV).toLocaleString() + ' ฿';
 
-      // คำแนะนำโปรโมชั่นอัตโนมัติ
       const lowPeriods = keys.filter(k => buckets[k] < avgV * 0.8);
       if (lowPeriods.length > 0) {
         document.getElementById('promoAdviceText').innerHTML =
@@ -1191,6 +1210,7 @@
         '</div>';
       }).join('');
     }
+
     // ================= หมวด 3: สถานะ & รายได้ห้อง (12 ห้อง) =================
     function setRoomMetric(metric) {
       currentRoomMetric = metric;
@@ -1275,41 +1295,33 @@
       }).join('');
     }
 
-    // ================= หมวด 4: ค้างชำระถึงวันนี้ =================
+    // ================= หมวด 4: ค้างชำระถึงวันนี้ (เชื่อมตรงกับ counter.html 100%) =================
     function renderUnpaidSection() {
       const todayStr = formatISOToYMD(new Date());
       const filterEl = document.getElementById('unpaidPeriod');
       const filterMode = filterEl ? filterEl.value : 'all';
 
-      const allUnpaidUntilToday = []; // เก็บยอดค้างสะสมจริงทั้งหมดจนถึงวันนี้
-      const filteredUnpaidList = [];  // เก็บรายการตามตัวกรองที่เลือกดูในตาราง
+      const allUnpaidUntilToday = [];
+      const filteredUnpaidList = [];
 
       allReservations.forEach(r => {
         if ((r.status || '').toLowerCase() === 'cancelled') return;
+        if (isBookingPaid(r)) return;
 
         const net = Number(r.net_total || r.total_price || 0);
         const paid = Number(r.paid_amount || 0);
-        const bal = (r.balance_due !== undefined && r.balance_due !== '')
-          ? Number(r.balance_due)
-          : ((r.balance !== undefined && r.balance !== '') ? Number(r.balance) : Math.max(0, net - paid));
-
-        const payStatus = String(r.payment_status || '').toLowerCase();
-        const isUnpaidStatus = payStatus !== 'paid' && payStatus !== 'ชำระแล้ว';
-        const actualDue = bal > 0 ? bal : (isUnpaidStatus && net > paid ? (net - paid) : 0);
+        const actualDue = Math.max(0, net - paid);
 
         if (actualDue <= 0) return;
 
-        // รองรับชื่อตัวแปรวันที่เช็กอินทุกรูปแบบ
         const chkIn = normalizeDateStr(r.check_in || r.checkin || r.checkIn || r.date);
-        if (chkIn && chkIn > todayStr) return; // ข้ามรายการจองล่วงหน้าที่ยังไม่ถึงวันเข้าพัก
+        if (chkIn && chkIn > todayStr) return;
 
         const diffDays = chkIn ? Math.max(0, Math.round((new Date(todayStr) - new Date(chkIn)) / (1000 * 60 * 60 * 24))) : 0;
         const itemObj = { r, actualDue, chkIn, diffDays };
 
-        // 1. เก็บเข้ายอดค้างสะสมทั้งหมด (เพื่อนำไปโชว์แจ้งเตือนบนปุ่มแท็บเสมอ)
         allUnpaidUntilToday.push(itemObj);
 
-        // 2. กรองตามตัวเลือกในตาราง (all / day / week / month / year)
         if (filterMode === 'day' && chkIn !== todayStr) return;
         if (filterMode === 'week' && diffDays > 7) return;
         if (filterMode === 'month' && (!chkIn || chkIn.slice(0, 7) !== todayStr.slice(0, 7))) return;
@@ -1318,7 +1330,6 @@
         filteredUnpaidList.push(itemObj);
       });
 
-      // อัปเดตตัวเลขแจ้งเตือนบนปุ่มแท็บด้านบนด้วย "ยอดค้างสะสมจริงทั้งหมด"
       const badgeEl = document.getElementById('badgeUnpaidCount');
       if (badgeEl) {
         badgeEl.innerText = allUnpaidUntilToday.length;
@@ -1353,12 +1364,13 @@
           }).join('');
     }
 
-
-
-
     function markPaidFromReport(id) {
       if (!confirm('ยืนยันรับชำระเงินครบถ้วนสำหรับรายการ ' + id + ' ใช่หรือไม่? (เมื่อชำระครบแล้วจะสามารถออกใบเสร็จได้)')) return;
       const user = WG_AUTH.getCurrentUser() || { staff_name: 'ผู้บริหาร' };
+      const staffDisplay = typeof WG_AUTH.getStaffDisplay === 'function'
+        ? WG_AUTH.getStaffDisplay(user)
+        : (user.email ? `${user.staff_name} (${user.email})` : user.staff_name);
+
       const idx = allReservations.findIndex(r => (r.booking_id || r.bookingId || r.id) === id);
       if (idx !== -1) {
         allReservations[idx].payment_status = WG_CONFIG.PAYMENT_STATUS.PAID;
@@ -1366,13 +1378,13 @@
         allReservations[idx].balance = 0;
         allReservations[idx].balance_due = 0;
         allReservations[idx].paid_at = new Date().toISOString();
-        allReservations[idx].received_by = user.staff_name;
+        allReservations[idx].received_by = staffDisplay;
         if (!allReservations[idx].payment_method) allReservations[idx].payment_method = 'cash';
         localStorage.setItem('wg_all_reservations', JSON.stringify(allReservations));
 
         const bMap = JSON.parse(localStorage.getItem('wg_bookings_map') || '{}');
         (allReservations[idx].rooms || []).forEach(rm => {
-          if (bMap[rm.room_id]) bMap[rm.room_id].payment_status = 'paid';
+          if (bMap[rm.room_id]) bMap[rm.room_id].payment_status = WG_CONFIG.PAYMENT_STATUS.PAID;
         });
         localStorage.setItem('wg_bookings_map', JSON.stringify(bMap));
 
@@ -1390,8 +1402,7 @@
       }
     }
 
-
-    // ================= หมวด 5: การทำงานพนักงาน =================
+    // ================= หมวด 5: การทำงานพนักงาน (แสดงชื่อ & อีเมลล็อกอิน) =================
     function renderStaffSection() {
       const rangeType = document.getElementById('staffRangeType').value;
       const startInput = document.getElementById('staffStartDate');
@@ -1409,9 +1420,13 @@
         ? '<tr><td colspan="5" style="text-align:center;">ไม่มีประวัติการทำงานในช่วงเวลาที่เลือก</td></tr>'
         : filtered.map(l => {
             const dt = l.timestamp ? new Date(l.timestamp).toLocaleString('th-TH') : '-';
+            const emailTxt = l.email || l.staff_email || '';
+            const staffFull = emailTxt && !(l.staff_name || '').includes(emailTxt)
+              ? `${l.staff_name || '-'}<br><small style="color:#0f766e;">📧 ${emailTxt}</small>`
+              : (l.staff_name || '-');
             return '<tr>' +
               '<td>' + dt + '</td>' +
-              '<td><strong>' + (l.staff_name || '-') + '</strong></td>' +
+              '<td><strong>' + staffFull + '</strong></td>' +
               '<td>' + (l.role || '-') + '</td>' +
               '<td><span class="badge badge-info">' + (l.action_type || '-') + '</span></td>' +
               '<td>' + (l.details || '-') + '</td>' +

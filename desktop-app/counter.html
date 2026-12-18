@@ -174,10 +174,15 @@
             <span>รับรวม: <strong id="counter-total-paid" style="color:#0f172a; font-size:15px;">0</strong> บ.</span>
             <span id="counter-status-badge" style="font-weight:bold; color:#dc2626;">ค้างชำระ</span>
         </div>
+
+        <!-- ช่องเลือกวันเวลารับเงิน (ค่าเริ่มต้น = ปัจจุบัน / เลือกย้อนหลังได้) -->
+        <div style="margin-top:8px;">
+            <label style="font-size:12px; color:#0f766e; font-weight:600; display:block; margin-bottom:2px;">🕒 วันเวลารับเงินจริง (ค่าเริ่มต้น = ปัจจุบัน)</label>
+            <input type="datetime-local" id="counter-paid-at" class="form-control" style="font-size:12.5px; padding:4px 8px; height:32px;">
+        </div>
     </div>
 </div>
 
-        </div>
 
         <!-- ช่องชื่อ-นามสกุล พร้อมระบบค้นหาดรอปดาวน์ลูกค้าเก่า -->
         <div class="grid-2">
@@ -545,7 +550,11 @@ function openRoomModal(roomId) {
         const info = getRoomTodayStatus(roomId);
         const b = info.booking;
         activeBookingId = b ? b.booking_id : null;
-
+        const paidAtInp = document.getElementById('counter-paid-at');
+        if (paidAtInp) {
+            const baseDate = (b && b.paid_at) ? new Date(b.paid_at) : new Date();
+            paidAtInp.value = new Date(baseDate.getTime() - (baseDate.getTimezoneOffset() * 60000)).toISOString().slice(0, 16);
+        }
         if (b && b.rooms && b.rooms.length > 1) {
             if (confirm(`ห้อง ${currentRoomObj.name} เป็นการจองร่วมกัน ${b.rooms.length} ห้อง (คุณ ${b.cust_name})\n\nต้องการเปิดไปจัดการบิลรวมในหน้า "ระบบจองห้องพัก" หรือไม่?`)) {
                 window.location.href = 'booking-system.html';
@@ -811,6 +820,10 @@ function handleSlipSelect(input) {
 
 async function saveRoomData(openPrintBill) {
         const user = WG_AUTH.getCurrentUser() || { staff_name: 'พนักงาน', role: 'staff' };
+        const staffDisplay = typeof WG_AUTH.getStaffDisplay === 'function'
+            ? WG_AUTH.getStaffDisplay(user)
+            : (user.email ? `${user.staff_name} (${user.email})` : user.staff_name);
+
         const { subtotal, discount, net, nights, unitPrice } = recalculateTotal();
         const stayType = document.querySelector('input[name="stay-type"]:checked').value;
 
@@ -830,13 +843,14 @@ async function saveRoomData(openPrintBill) {
         const taxId = document.getElementById('cust-tax-id').value.trim();
         const address = document.getElementById('cust-address').value.trim();
         
-        // ดึงยอดเงินสด + เงินโอนจริง
+        // ดึงยอดเงินสด + เงินโอนจริง และคำนวณยอดค้างคงเหลือ
         const cashAmount = parseFloat(document.getElementById('pay-cash-amount').value) || 0;
         const transferAmount = parseFloat(document.getElementById('pay-transfer-amount').value) || 0;
         const paidAmount = cashAmount + transferAmount;
+        const remainBalance = Math.max(0, net - paidAmount);
 
-        // คำนวณสถานะและช่องทางอัตโนมัติจากตัวเลขจริง
-        const payStatus = (net > 0 && paidAmount >= net) ? 'paid' : 'unpaid';
+        // คำนวณสถานะและช่องทางอัตโนมัติตามค่ามาตรฐาน WG_CONFIG
+        const payStatus = (net > 0 && remainBalance <= 0) ? WG_CONFIG.PAYMENT_STATUS.PAID : WG_CONFIG.PAYMENT_STATUS.UNPAID;
         let payMethod = 'cash';
         if (cashAmount > 0 && transferAmount > 0) payMethod = 'mixed';
         else if (transferAmount > 0) payMethod = 'transfer';
@@ -846,6 +860,10 @@ async function saveRoomData(openPrintBill) {
         dOut.setDate(dOut.getDate() + nights);
         const chkOutISO = `${dOut.getFullYear()}-${String(dOut.getMonth() + 1).padStart(2, '0')}-${String(dOut.getDate()).padStart(2, '0')}`;
         const nowISO = new Date().toISOString();
+        const counterPaidAtVal = document.getElementById('counter-paid-at')?.value;
+        const resolvedCounterPaidAt = paidAmount > 0
+            ? (counterPaidAtVal ? new Date(counterPaidAtVal).toISOString() : nowISO)
+            : null;		
 
         allReservations = JSON.parse(localStorage.getItem('wg_all_reservations') || '[]');
         let targetRes = activeBookingId ? allReservations.find(r => r.booking_id === activeBookingId) : null;
@@ -891,7 +909,9 @@ async function saveRoomData(openPrintBill) {
             targetRes = {
                 booking_id: 'BK-' + Date.now(),
                 created_at: nowISO,
-                created_by: user.staff_name,
+                created_by: staffDisplay,
+                staff_name: staffDisplay,
+                staff_email: user.email || '',
                 status: 'confirmed',
                 stay_type: stayType,
                 short_start_at: modalShortStartISO,
@@ -913,14 +933,16 @@ async function saveRoomData(openPrintBill) {
                 bill_discount: discount,
                 net_total: net,
                 paid_amount: paidAmount,
+                balance_due: remainBalance,
+                balance: remainBalance,
                 cash_amount: cashAmount,
                 transfer_amount: transferAmount,
                 payment_status: payStatus,
                 payment_method: payMethod,
                 slip_urls: updatedSlips,
                 slip_url: latestSlipUrl,
-                paid_at: paidAmount > 0 ? nowISO : null,
-                received_by: paidAmount > 0 ? user.staff_name : null
+                paid_at: paidAmount > 0 ? resolvedCounterPaidAt : null,
+                received_by: paidAmount > 0 ? staffDisplay : null
             };
             allReservations.push(targetRes);
         } else {
@@ -936,15 +958,19 @@ async function saveRoomData(openPrintBill) {
             targetRes.bill_discount = discount;
             targetRes.net_total = net;
             targetRes.paid_amount = paidAmount;
+            targetRes.balance_due = remainBalance; // เคลียร์ยอดค้างเป็น 0 ทันทีเมื่อชำระครบ
+            targetRes.balance = remainBalance;     // เคลียร์ตัวแปรเก่าด้วย
             targetRes.cash_amount = cashAmount;
             targetRes.transfer_amount = transferAmount;
             targetRes.payment_status = payStatus;
             targetRes.payment_method = payMethod;
             targetRes.slip_urls = updatedSlips;
             targetRes.slip_url = latestSlipUrl;
-            if (paidAmount > 0 && !targetRes.paid_at) {
+            targetRes.updated_at = nowISO;
+            targetRes.updated_by = staffDisplay;
+            if (paidAmount > 0) {
                 targetRes.paid_at = nowISO;
-                targetRes.received_by = user.staff_name;
+                targetRes.received_by = staffDisplay;
             }
             const rItem = (targetRes.rooms || []).find(r => r.room_id === currentRoomObj.id);
             if (rItem) {
@@ -952,7 +978,6 @@ async function saveRoomData(openPrintBill) {
                 rItem.services = { ...selectedServices };
             }
         }
-
 
         localStorage.setItem('wg_all_reservations', JSON.stringify(allReservations));
 
@@ -965,11 +990,10 @@ async function saveRoomData(openPrintBill) {
 
         if (openPrintBill) {
             localStorage.setItem('wg_print_target_booking_id', targetRes.booking_id);
-            localStorage.setItem('wg_print_target_doc_type', payStatus === 'paid' ? 'receipt' : 'voucher');
+            localStorage.setItem('wg_print_target_doc_type', payStatus === WG_CONFIG.PAYMENT_STATUS.PAID ? 'receipt' : 'voucher');
             window.open('billing.html', '_blank');
         }
     }
-
 
     function checkoutRoom() {
         if (!activeBookingId) return;

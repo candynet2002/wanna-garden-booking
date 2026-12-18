@@ -222,16 +222,21 @@
 
                             <div class="form-group" style="margin:10px 0 0 0;">
                                 <label style="font-size:13px;">แนบสลิปโอนเงินเข้าระบบ (ถ้ามี)</label>
-								<input type="file" id="booking-slip-file" accept="image/*" capture="environment" multiple class="form-control" onchange="handleBookingSlip(this)">
+                                <input type="file" id="booking-slip-file" accept="image/*" capture="environment" multiple class="form-control" onchange="handleBookingSlip(this)">
                             </div>
                         </div>
+						
+						<div class="form-group" style="margin:10px 0 0 0;">
+                            <label style="font-size:13px; color:#0f766e; font-weight:600;">🕒 วันเวลาที่รับเงินจริง (ค่าเริ่มต้น = ปัจจุบัน / เลือกย้อนหลังได้)</label>
+                            <input type="datetime-local" id="bk-paid-at" class="form-control" style="font-size:13px;">
+						</div>
+
                         <div id="slip-status-msg" style="font-size:12px; margin-top:4px;"></div>
 
                         <div id="payment-status-banner" class="pay-status-banner banner-unpaid">
                             สถานะ: ค้างชำระ (ยอดค้างชำระคงเหลือ 0.00 บาท)
                         </div>
                     </div>
-
 
                     <div style="display:flex; gap:10px; margin-top:16px; justify-content:flex-end; flex-wrap:wrap;">
                         <button type="button" class="btn btn-outline" style="border-color:#0284c7; color:#0369a1; font-weight:600;" onclick="submitBooking('voucher')">📋 ยืนยันการจอง & พิมพ์ใบจอง</button>
@@ -289,7 +294,8 @@
         </div>
     </div>
 </div>
-<!-- ================= หน้าต่างรับชำระยอดค้างชำระ (ใช้แทน prompt ใน Electron) ================= -->
+
+<!-- ================= หน้าต่างรับชำระยอดค้างชำระ ================= -->
 <div id="pay-balance-modal" class="hidden" style="position:fixed; inset:0; background:rgba(15,23,42,0.6); z-index:9999; display:flex; align-items:center; justify-content:center; padding:16px;">
     <div style="background:#fff; border-radius:14px; width:100%; max-width:420px; padding:20px; box-shadow:0 15px 35px rgba(0,0,0,0.25);">
         <h3 style="margin:0 0 8px 0; color:#0f766e; font-size:17px;">💳 บันทึกรับชำระยอดค้างชำระ</h3>
@@ -311,7 +317,6 @@
         </div>
     </div>
 </div>
-
 <script src="../shared/config.js"></script>
 <script src="../shared/auth.js"></script>
 <script src="../shared/sync.js"></script>
@@ -325,6 +330,22 @@
     let reusedSlipUrl = '';
     let activeCusId = '';
     let editingBookingId = null;
+	
+    function setNowToDateTimeInput(inputId) {
+        const el = document.getElementById(inputId);
+        if (!el) return;
+        const now = new Date();
+        const localISO = new Date(now.getTime() - (now.getTimezoneOffset() * 60000)).toISOString().slice(0, 16);
+        el.value = localISO;
+    }
+
+    function getStaffDisplay(user) {
+        if (typeof WG_AUTH !== 'undefined' && typeof WG_AUTH.getStaffDisplay === 'function') {
+            return WG_AUTH.getStaffDisplay(user);
+        }
+        if (!user) return 'พนักงาน';
+        return user.email ? `${user.staff_name} (${user.email})` : (user.staff_name || 'พนักงาน');
+    }
 
     function setBookingCusIdBadge(cusId) {
         activeCusId = cusId || '';
@@ -374,11 +395,11 @@
         }
     });
 
-    window.addEventListener('DOMContentLoaded', async () => {
+    window.addEventListener('DOMContentLoaded', async () => {	
         const user = WG_AUTH.requireAuth([WG_CONFIG.ROLES.STAFF, WG_CONFIG.ROLES.CEO]);
         if (!user) return;
 
-        document.getElementById('user-display').textContent = `ผู้ปฏิบัติงาน: ${user.staff_name}`;
+        document.getElementById('user-display').textContent = `ผู้ปฏิบัติงาน: ${getStaffDisplay(user)}`;
         if (settings.logo_app) {
             document.getElementById('nav-logo').src = settings.logo_app;
             document.getElementById('nav-logo').classList.remove('hidden');
@@ -392,8 +413,8 @@
         tomorrow.setDate(tomorrow.getDate() + 1);
         document.getElementById('chk-in-date').value = today.toISOString().split('T')[0];
         document.getElementById('chk-out-date').value = tomorrow.toISOString().split('T')[0];
-
-		WG_SYNC.initAutoSync();
+		setNowToDateTimeInput('bk-paid-at');
+        WG_SYNC.initAutoSync();
 
         const backupFolder = WG_CONFIG.getLocalBackupFolder();
         if (window.desktopAPI && window.desktopAPI.sqlInitAndSync) {
@@ -404,7 +425,6 @@
 
         onDateChange();
 
-        // ดึงข้อมูลจากคลาวด์เฉพาะเมื่อไม่มีข้อมูลใหม่ค้างส่งในเครื่องเท่านั้น (ป้องกันข้อมูลเก่าทับของใหม่)
         const pendingSync = WG_SYNC.getQueue();
         if (pendingSync.length === 0) {
             try {
@@ -438,14 +458,26 @@
     }
 
     function isRoomBusyInRange(roomId, checkIn, checkOut) {
+        const now = new Date();
         return allReservations.some(res => {
             if (res.status === 'cancelled') return false;
             if (editingBookingId && res.booking_id === editingBookingId) return false;
+            
+            // 1. ถ้าลูกค้ากดเช็กเอาท์ / คืนห้องเรียบร้อยแล้ว ให้ถือว่าห้องว่างทันที!
+            if (res.checked_out === true || res.status === 'checked_out') return false;
+
+            // 2. ถ้าเป็นพักชั่วคราว (short_time) และเลยเวลาสิ้นสุดชั่วคราวแล้ว ให้ถือว่าห้องว่างทันที!
+            if (res.stay_type === 'short_time' && res.short_end_at) {
+                const endDt = new Date(res.short_end_at);
+                if (!isNaN(endDt.getTime()) && now >= endDt) return false;
+            }
+
             const hasRoom = res.rooms && res.rooms.some(r => r.room_id === roomId);
             if (!hasRoom) return false;
             return (checkIn < res.check_out && checkOut > res.check_in);
         });
     }
+
 
     function onDateChange() {
         const chkIn = document.getElementById('chk-in-date').value;
@@ -632,7 +664,7 @@
         return { subtotal, billDisc, netTotal, paid, balanceDue, nights };
     }
 
-    let uploadedSlipsList = []; // เก็บรายการรูปสลิปใหม่ที่เลือกเข้ามาหลายใบ
+    let uploadedSlipsList = [];
 
     function handleBookingSlip(input) {
         const files = Array.from(input.files || []);
@@ -669,6 +701,7 @@
         if (!custName || !custPhone) return alert('กรุณากรอกชื่อลูกค้า และเบอร์โทรศัพท์ให้ครบถ้วน');
 
         const user = WG_AUTH.getCurrentUser();
+        const staffDisplay = getStaffDisplay(user);
         const { subtotal, billDisc, netTotal, paid, balanceDue, nights } = recalculateBookingTotal();
         const chkIn = document.getElementById('chk-in-date').value;
         const chkOut = document.getElementById('chk-out-date').value;
@@ -676,13 +709,11 @@
         const existingIdxForSlip = editingBookingId ? allReservations.findIndex(r => r.booking_id === editingBookingId) : -1;
         const oldRecForSlip = existingIdxForSlip !== -1 ? allReservations[existingIdxForSlip] : null;
 
-        // รวบรวมสลิปเดิมที่มีอยู่แล้ว (รองรับทั้งจาก counter.html และ booking-system.html)
         let updatedSlips = (oldRecForSlip && Array.isArray(oldRecForSlip.slip_urls)) ? [...oldRecForSlip.slip_urls] : [];
         if (updatedSlips.length === 0 && (reusedSlipUrl || (oldRecForSlip && oldRecForSlip.slip_url))) {
             updatedSlips.push(reusedSlipUrl || oldRecForSlip.slip_url);
         }
 
-        // วนลูปอัปโหลดสลิปใหม่ทุกใบที่เลือกเข้ามา และต่อท้ายรายการเดิม
         if (uploadedSlipsList && uploadedSlipsList.length > 0) {
             const backupFolder = WG_CONFIG.getLocalBackupFolder();
             for (let i = 0; i < uploadedSlipsList.length; i++) {
@@ -733,8 +764,10 @@
         }
 
         const isPaidFull = (paid >= netTotal && netTotal > 0);
+        const payStatusVal = isPaidFull ? WG_CONFIG.PAYMENT_STATUS.PAID : WG_CONFIG.PAYMENT_STATUS.UNPAID;
         const existingIdx = editingBookingId ? allReservations.findIndex(r => r.booking_id === editingBookingId) : -1;
         const oldRec = existingIdx !== -1 ? allReservations[existingIdx] : null;
+        const nowISO = new Date().toISOString();
 
         const bookingRecord = {
             booking_id: oldRec ? oldRec.booking_id : ('BK_' + Date.now()),
@@ -756,21 +789,22 @@
             net_total: netTotal,
             paid_amount: paid,
             balance_due: balanceDue,
-			
+            balance: balanceDue,
             cash_amount: parseFloat(document.getElementById('bk-cash-amount')?.value) || 0,
             transfer_amount: parseFloat(document.getElementById('bk-transfer-amount')?.value) || 0,
-            paid_at: paid > 0 ? (oldRec?.paid_at || new Date().toISOString()) : null,
-            received_by: paid > 0 ? (oldRec?.received_by || user.staff_name) : null,
-			
+            paid_at: paid > 0 ? nowISO : null,
+            received_by: paid > 0 ? staffDisplay : null,
             refund_amount: oldRec ? (oldRec.refund_amount || 0) : 0,
-            payment_status: isPaidFull ? 'paid' : 'unpaid',
+            payment_status: payStatusVal,
             slip_url: slipUrl,
-			slip_urls: updatedSlips,   // 👈 พิมพ์บรรทัดนี้เพิ่มต่อท้ายตรงนี้ครับ
+            slip_urls: updatedSlips,
             status: 'confirmed',
-            created_by: oldRec ? oldRec.created_by : user.staff_name,
-            created_at: oldRec ? oldRec.created_at : new Date().toISOString(),
-            updated_by: user.staff_name,
-            updated_at: new Date().toISOString()
+            created_by: oldRec ? oldRec.created_by : staffDisplay,
+            staff_name: staffDisplay,
+            staff_email: user ? (user.email || '') : '',
+            created_at: oldRec ? oldRec.created_at : nowISO,
+            updated_by: staffDisplay,
+            updated_at: nowISO
         };
 
         if (existingIdx !== -1) allReservations[existingIdx] = bookingRecord;
@@ -786,8 +820,8 @@
             roomList.forEach(r => {
                 bookingsMap[r.room_id] = {
                     room_id: r.room_id, room_name: r.room_name, room_price: r.custom_price,
-                    status: chkIn === todayStr ? 'checkin_today' : 'occupied',
-                    payment_status: bookingRecord.payment_status,
+                    status: chkIn === todayStr ? WG_CONFIG.ROOM_STATUS.CHECKIN_TODAY : WG_CONFIG.ROOM_STATUS.OCCUPIED,
+                    payment_status: payStatusVal,
                     fname: custName, lname: '', phone: custPhone, nights,
                     services: r.services, discount: billDisc, net_total: netTotal, slip_url: slipUrl
                 };
@@ -804,7 +838,7 @@
             savedBills[bIdx].total_amount = netTotal;
             savedBills[bIdx].paid_amount = paid;
             savedBills[bIdx].balance = balanceDue;
-            savedBills[bIdx].payment_status = isPaidFull ? 'paid' : 'unpaid';
+            savedBills[bIdx].payment_status = payStatusVal;
             localStorage.setItem('wg_saved_bills', JSON.stringify(savedBills));
         }
 
@@ -828,7 +862,7 @@
             `🏠 ห้องพัก: ${roomNames}\n` +
             `💰 ยอดสุทธิ: ${netTotal.toLocaleString()} บาท\n` +
             `💳 ชำระแล้ว: ${paid.toLocaleString()} บาท (${isPaidFull ? 'ชำระครบ' : 'ค้างชำระ ' + balanceDue.toLocaleString() + ' บ.'})\n` +
-            `🧑‍💼 ผู้ทำรายการ: ${user.staff_name}` +
+            `🧑‍💼 ผู้ทำรายการ: ${staffDisplay}` +
             (slipUrl ? `\n📎 สลิป: ${slipUrl}` : '');
         WG_LINE.sendMessage(lineMsg);
 
@@ -848,11 +882,11 @@
         }
     }
 
-      function resetBookingForm() {
+    function resetBookingForm() {
         editingBookingId = null;
         reusedSlipUrl = '';
         uploadedSlipBase64 = null;
-		uploadedSlipsList = [];
+        uploadedSlipsList = [];
         selectedRoomsMap = {};
         setBookingCusIdBadge('');
         document.getElementById('edit-mode-banner').classList.add('hidden');
@@ -863,7 +897,6 @@
         document.getElementById('bill-discount').value = '0';
         document.getElementById('paid-amount').value = '0';
 
-        // 👇 วางแทรกตรงบรรทัดที่เว้นว่างไว้ตรงนี้เลยครับ
         if (document.getElementById('bk-chk-cash')) {
             document.getElementById('bk-chk-cash').checked = false;
             document.getElementById('bk-cash-amount').value = '';
@@ -877,6 +910,7 @@
         }
 
         document.getElementById('booking-slip-file').value = '';
+		setNowToDateTimeInput('bk-paid-at');
         document.getElementById('slip-status-msg').innerHTML = '';
         const autoBox = document.getElementById('booking-cust-autocomplete');
         if (autoBox) autoBox.classList.add('hidden');
@@ -894,8 +928,8 @@
         const isNew = (tabName === 'new');
         document.getElementById('tab-new-booking').classList.toggle('hidden', !isNew);
         document.getElementById('tab-list-booking').classList.toggle('hidden', isNew);
-        document.getElementById('btn-tab-new').className = isNew ? 'btn btn-primary' : 'btn btn-outline';
-        document.getElementById('btn-tab-list').className = !isNew ? 'btn btn-primary' : 'btn btn-outline';
+        document.getElementById('btn-tab-new').className = isNew ? 'btn btn-primary sub-menu-tab' : 'btn btn-outline sub-menu-tab';
+        document.getElementById('btn-tab-list').className = !isNew ? 'btn btn-primary sub-menu-tab' : 'btn btn-outline sub-menu-tab';
         if (isNew) {
             resetBookingForm();
         } else {
@@ -918,6 +952,7 @@
         renderAllReservationsTable();
     }
 
+    // ตรวจสอบยอดค้างและสถานะชำระเงินให้ตรงกับ counter.html และ report.html 100%
     function renderAllReservationsTable() {
         allReservations = JSON.parse(localStorage.getItem('wg_all_reservations') || '[]');
         const tbody = document.getElementById('all-reservations-tbody');
@@ -928,11 +963,14 @@
         }
         tbody.innerHTML = filtered.map(res => {
             const roomNames = (res.rooms || []).map(r => r.room_name).join(', ');
-            const isPaid = res.payment_status === 'paid';
+            const netAmt = Number(res.net_total || 0);
+            const paidAmt = Number(res.paid_amount || 0);
+            const actualBalance = Math.max(0, netAmt - paidAmt);
+            const stLower = String(res.payment_status || '').toLowerCase();
+            const isPaid = [WG_CONFIG.PAYMENT_STATUS.PAID, 'paid', 'ชำระแล้ว'].includes(stLower) || (netAmt > 0 && actualBalance <= 0);
             const isCancelled = res.status === 'cancelled';
-            const netKeep = Math.max(0, (res.paid_amount || 0) - (res.refund_amount || 0));
+            const netKeep = Math.max(0, paidAmt - (Number(res.refund_amount) || 0));
 
-            // รวบรวมสลิปทั้งหมดที่มี (รองรับทั้งแบบหลายใบ และใบเดียวเดิม)
             const allSlips = Array.isArray(res.slip_urls) && res.slip_urls.length > 0
                 ? res.slip_urls
                 : (res.slip_url ? [res.slip_url] : []);
@@ -955,8 +993,8 @@
                     <td><strong>${roomNames}</strong></td>
                     <td>${res.cust_name}<div style="font-size:12px; color:#6b7280;">โทร: ${res.cust_phone}</div></td>
                     <td style="text-align:right;">
-                        <strong>${(res.net_total || 0).toLocaleString()} บ.</strong>
-                        ${(!isPaid && !isCancelled) ? `<div style="font-size:12px; color:#dc2626;">ค้าง: ${(res.balance_due || 0).toLocaleString()} บ.</div>` : ''}
+                        <strong>${netAmt.toLocaleString()} บ.</strong>
+                        ${(!isPaid && !isCancelled) ? `<div style="font-size:12px; color:#dc2626;">ค้าง: ${actualBalance.toLocaleString()} บ.</div>` : ''}
                         ${isCancelled ? `<div style="font-size:11px; color:#4b5563;">คืนเงิน: ${(res.refund_amount || 0).toLocaleString()} บ. | รับสุทธิ: ${netKeep.toLocaleString()} บ.</div>` : ''}
                     </td>
                     <td>${isCancelled ? `<span style="padding:3px 8px; border-radius:12px; font-size:12px; background:#f3f4f6;">ยกเลิกแล้ว</span><div style="font-size:11px; color:#6b7280;">${res.cancel_reason || ''}</div>` : `<span style="padding:3px 8px; border-radius:12px; font-size:12px; background:${isPaid ? '#dcfce7' : '#fee2e2'}; color:${isPaid ? '#15803d' : '#b91c1c'};">${isPaid ? 'ชำระแล้ว' : 'ค้างชำระ'}</span>`}${slipsBadgeHtml}</td>
@@ -996,6 +1034,7 @@
         }
 
         const user = WG_AUTH.getCurrentUser();
+        const staffDisplay = getStaffDisplay(user);
         const reason = document.getElementById('cancel-reason').value.trim() || (refundAmount === 0 ? 'ไม่คืนเงิน (ยึดมัดจำ)' : `คืนเงิน ${refundAmount} บาท`);
         const netRetained = Math.max(0, paidAmount - refundAmount);
 
@@ -1003,14 +1042,14 @@
         res.refund_amount = refundAmount;
         res.net_retained = netRetained;
         res.cancel_reason = reason;
-        res.cancelled_by = user?.staff_name || 'Unknown';
+        res.cancelled_by = staffDisplay;
         res.cancelled_at = new Date().toISOString();
         localStorage.setItem('wg_all_reservations', JSON.stringify(allReservations));
 
         const bookingsMap = JSON.parse(localStorage.getItem('wg_bookings_map') || '{}');
         (res.rooms || []).forEach(r => {
             if (bookingsMap[r.room_id]) {
-                bookingsMap[r.room_id] = { room_id: r.room_id, room_name: r.room_name, status: 'available', payment_status: 'unpaid', fname: '', lname: '', phone: '', nights: 1, services: {}, discount: 0, net_total: 0 };
+                bookingsMap[r.room_id] = { room_id: r.room_id, room_name: r.room_name, status: WG_CONFIG.ROOM_STATUS.AVAILABLE, payment_status: WG_CONFIG.PAYMENT_STATUS.UNPAID, fname: '', lname: '', phone: '', nights: 1, services: {}, discount: 0, net_total: 0 };
             }
         });
         localStorage.setItem('wg_bookings_map', JSON.stringify(bookingsMap));
@@ -1037,7 +1076,7 @@
             `💸 คืนเงินให้ลูกค้า: ${refundAmount.toLocaleString()} บาท\n` +
             `💰 รายรับสุทธิคงเหลือ: ${netRetained.toLocaleString()} บาท\n` +
             `📝 เหตุผล: ${reason}\n` +
-            `🧑‍💼 ผู้ทำรายการ: ${user?.staff_name || '-'}`;
+            `🧑‍💼 ผู้ทำรายการ: ${staffDisplay}`;
         WG_LINE.sendMessage(cancelLineMsg);
 
         closeCancelModal();
@@ -1103,18 +1142,6 @@
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
-    function markAsPaid(bookingId) {
-        const res = allReservations.find(r => r.booking_id === bookingId);
-        if (!res || !confirm(`ยืนยันการรับชำระยอดค้างจ่าย ${(res.balance_due || 0).toLocaleString()} บาท?`)) return;
-        res.paid_amount = res.net_total; res.balance_due = 0; res.payment_status = 'paid';
-        localStorage.setItem('wg_all_reservations', JSON.stringify(allReservations));
-        const bookingsMap = JSON.parse(localStorage.getItem('wg_bookings_map') || '{}');
-        (res.rooms || []).forEach(r => { if (bookingsMap[r.room_id]) bookingsMap[r.room_id].payment_status = 'paid'; });
-        localStorage.setItem('wg_bookings_map', JSON.stringify(bookingsMap));
-        WG_SYNC.saveAndQueue('SYNC_FULL_DATA', { bookings: Object.values(bookingsMap), reservations: allReservations }, WG_AUTH.stampAction('PAYMENT_COMPLETE', `รับชำระครบ: ${res.cust_name}`));
-        renderAllReservationsTable();
-    }
-
     function reprintReservation(bookingId, docType) {
         localStorage.setItem('wg_print_target_booking_id', bookingId);
         localStorage.setItem('wg_print_target_doc_type', docType || 'receipt');
@@ -1161,7 +1188,6 @@
         recalculateBookingTotal();
     }
 
-    // เปิดหน้าต่างรับชำระเงิน (ใช้ได้ทั้งใน Electron และเบราว์เซอร์)
     function markAsPaid(bookingId) {
         const res = allReservations.find(r => r.booking_id === bookingId);
         if (!res) return;
@@ -1170,13 +1196,13 @@
         const currentPaid = Number(res.paid_amount) || 0;
         const remain = Math.max(0, netTotal - currentPaid);
 
-        // กรณีข้อมูลเก่าที่ยอดชำระครบแล้ว (ค้าง 0 บ.) แต่สถานะยังค้างเป็น "ค้างชำระ" ให้ปรับเป็นชำระแล้วทันที
         if (remain <= 0 && netTotal > 0) {
             res.balance_due = 0;
-            res.payment_status = 'paid';
+            res.balance = 0;
+            res.payment_status = WG_CONFIG.PAYMENT_STATUS.PAID;
             localStorage.setItem('wg_all_reservations', JSON.stringify(allReservations));
             const bookingsMap = JSON.parse(localStorage.getItem('wg_bookings_map') || '{}');
-            (res.rooms || []).forEach(r => { if (bookingsMap[r.room_id]) bookingsMap[r.room_id].payment_status = 'paid'; });
+            (res.rooms || []).forEach(r => { if (bookingsMap[r.room_id]) bookingsMap[r.room_id].payment_status = WG_CONFIG.PAYMENT_STATUS.PAID; });
             localStorage.setItem('wg_bookings_map', JSON.stringify(bookingsMap));
             WG_SYNC.saveAndQueue('SYNC_FULL_DATA', { bookings: Object.values(bookingsMap), reservations: allReservations }, WG_AUTH.stampAction('PAYMENT_COMPLETE', `ปรับสถานะชำระครบ: ${res.cust_name}`));
             renderAllReservationsTable();
@@ -1217,14 +1243,16 @@
         }
 
         const user = WG_AUTH.getCurrentUser();
+        const staffDisplay = getStaffDisplay(user);
         const currentPaid = Number(res.paid_amount) || 0;
         res.cash_amount = (Number(res.cash_amount) || 0) + addCash;
         res.transfer_amount = (Number(res.transfer_amount) || 0) + addTransfer;
         res.paid_amount = currentPaid + totalAdded;
         res.balance_due = Math.max(0, (Number(res.net_total) || 0) - res.paid_amount);
-        res.payment_status = res.balance_due <= 0 ? 'paid' : 'unpaid';
+        res.balance = res.balance_due;
+        res.payment_status = res.balance_due <= 0 ? WG_CONFIG.PAYMENT_STATUS.PAID : WG_CONFIG.PAYMENT_STATUS.UNPAID;
         res.paid_at = new Date().toISOString();
-        res.received_by = user?.staff_name || 'พนักงาน';
+        res.received_by = staffDisplay;
 
         localStorage.setItem('wg_all_reservations', JSON.stringify(allReservations));
 
@@ -1242,7 +1270,6 @@
         renderAllReservationsTable();
     }
 
-    // คืนสิทธิ์ Focus คีย์บอร์ดอัตโนมัติทุกครั้งที่คลิกช่องกรอกข้อมูล (แก้ปัญหาพิมพ์ค้างใน Electron)
     document.addEventListener('mousedown', (e) => {
         if (e.target.matches('input, textarea, select')) {
             window.focus();
