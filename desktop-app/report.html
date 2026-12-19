@@ -233,6 +233,7 @@
         </div>
       </div>
       <div class="top-actions">
+        <a href="report-finance.html" class="btn-top" style="background:#d97706; border-color:#fbbf24; font-weight:600;">💵 บัญชีลิ้นชักกะ (ใหม่)</a>
         <button class="btn-top" onclick="syncAllNow()">🔄 ซิงค์ข้อมูล</button>
         <button class="btn-top" onclick="window.print()">🖨 พิมพ์หน้านี้</button>
         <a href="customer.html" class="btn-top">📇 ระเบียนลูกค้า</a>
@@ -791,7 +792,12 @@
       if (typeof WG_SYNC !== 'undefined' && WG_SYNC.getQueue().length > 0) {
         await WG_SYNC.processQueue();
       }
-      if (navigator.onLine && WG_CONFIG.GOOGLE_SCRIPT_URL && WG_SYNC.getQueue().length === 0) {
+      // ดึงจาก Cloud เฉพาะเมื่อพ้นช่วงล็อก 45 วินาทีหลังบันทึก/ยกเลิกในเครื่องแล้วเท่านั้น
+      const canPull = (typeof WG_SYNC !== 'undefined' && typeof WG_SYNC.canPullFromDrive === 'function')
+        ? WG_SYNC.canPullFromDrive()
+        : (WG_SYNC.getQueue().length === 0);
+
+      if (navigator.onLine && WG_CONFIG.GOOGLE_SCRIPT_URL && canPull) {
         try {
           const res = await fetch(WG_CONFIG.GOOGLE_SCRIPT_URL, {
             method: 'POST',
@@ -820,6 +826,7 @@
         } catch (e) { console.log('Offline cache used:', e); }
       }
     }
+
 
     async function syncAllNow() {
       if (typeof WG_SYNC !== 'undefined' && WG_SYNC.processQueue) {

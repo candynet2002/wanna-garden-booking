@@ -1141,8 +1141,11 @@
             }
 
             const paidAmt = Number(stdReservation?.paid_amount) || 0;
+            const depositAmt = (stdReservation && stdReservation.deposit_amount !== undefined)
+                ? Number(stdReservation.deposit_amount)
+                : paidAmt;
             const balAmt = Math.max(0, netGrandTotal - paidAmt);
-            document.getElementById('doc-deposit-amount').textContent = paidAmt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            document.getElementById('doc-deposit-amount').textContent = depositAmt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             document.getElementById('doc-balance-amount').textContent = balAmt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
             if (qrBox && settings.bank_qr_image) {

@@ -425,18 +425,26 @@
         WG_SYNC.initAutoSync();
 
         const backupFolder = WG_CONFIG.getLocalBackupFolder();
+        const latestLocalRes = JSON.parse(localStorage.getItem('wg_all_reservations') || '[]');
         if (window.desktopAPI && window.desktopAPI.sqlInitAndSync) {
             try {
-                await window.desktopAPI.sqlInitAndSync(backupFolder, allReservations);
+                await window.desktopAPI.sqlInitAndSync(backupFolder, latestLocalRes);
+                localStorage.setItem('wg_all_reservations', JSON.stringify(latestLocalRes));
+                allReservations = latestLocalRes;
             } catch (e) { console.log('SQLite init:', e); }
         }
 
+
         onDateChange();
 
-        const pendingSync = WG_SYNC.getQueue();
-        if (pendingSync.length === 0) {
+        const canPull = (typeof WG_SYNC !== 'undefined' && typeof WG_SYNC.canPullFromDrive === 'function')
+            ? WG_SYNC.canPullFromDrive()
+            : (WG_SYNC.getQueue().length === 0);
+
+        if (canPull) {
             try {
                 const res = await fetch(WG_CONFIG.GOOGLE_SCRIPT_URL, {
+
                     method: 'POST',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                     body: JSON.stringify({ action: 'FETCH_ALL_DATA' })
