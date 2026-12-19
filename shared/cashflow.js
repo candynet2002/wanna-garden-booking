@@ -17,11 +17,12 @@ const WG_CASHFLOW = {
 
     saveEntries: function(list) {
         localStorage.setItem(this.LEDGER_KEY, JSON.stringify(list));
-        // ซิงก์ขึ้น Cloud ผ่านระบบคิวเดิม (หากมี)
-        if (typeof WG_SYNC !== 'undefined' && typeof WG_SYNC.saveAndQueue === 'function') {
-            WG_SYNC.saveAndQueue('SYNC_CASHFLOW', { cashflow_ledger: list });
+        // ฝากอัปเดตลงฮาร์ดดิสก์ในเครื่องทันที (ส่วน Cloud จะซิงก์ไปพร้อมกับ SYNC_FULL_DATA ในคำสั่งเดียว)
+        if (typeof WG_SYNC !== 'undefined' && typeof WG_SYNC.writeBackupToDisk === 'function') {
+            WG_SYNC.writeBackupToDisk();
         }
     },
+
 
     // 2. บันทึกรายรับเข้าจริง (เฉพาะยอดที่รับเพิ่มในครั้งนี้เท่านั้น)
     recordIncome: function({

@@ -2,7 +2,7 @@
 // ไฟล์ตั้งค่ากลาง มาตรฐานตัวแปร และระบบตรวจสอบเวอร์ชันของ Wanna Garden Resort
 
 const WG_CONFIG = {
-    APP_VERSION: 'V2.0.0.1',
+    APP_VERSION: 'V2.0.0.2',
     SYNC_INTERVAL_MS: 20000,
     UPDATE_CHECK_URL: 'https://raw.githubusercontent.com/candynet2002/wanna-garden-booking/refs/heads/main/version.json',
 
@@ -90,7 +90,7 @@ const WG_CONFIG = {
 // ================= ระบบแสดงเวอร์ชันบนสุด & ปุ่มคิวรอพิมพ์ข้ามเครื่อง =================
 async function checkAppVersionAndBanner() {
     if (document.getElementById('wg-version-bar')) return;
-    const currentVer = WG_CONFIG.APP_VERSION || 'V2.0.0.1';
+    const currentVer = WG_CONFIG.APP_VERSION || 'V2.0.0.2';
 
     // เพิ่ม CSS แอนิเมชันไฟกระพริบแจ้งเตือนคิวพิมพ์
     if (!document.getElementById('wg-pq-blink-style')) {

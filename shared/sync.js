@@ -7,9 +7,18 @@ const WG_SYNC = {
     isPulling: false,
     syncTimerId: null,
 
-    // 1. บันทึกลงไฟล์ฐานข้อมูลในเครื่องทันที + เข้าคิวส่งขึ้น Google Drive
+    canPullFromDrive: function() {
+        return !this.isProcessing && !this.isPulling && this.getQueue().length === 0;
+    },
+
+    // 1. บันทึกลงไฟล์ฐานข้อมูลในเครื่องทันที + เข้าคิวส่งขึ้น Google Drive (รวมเป็นคำสั่งเดียว)
     saveAndQueue: function(actionName, payload, actionLog) {
         this.writeBackupToDisk();
+
+        const finalPayload = Object.assign({}, payload || {});
+        if (actionName === 'SYNC_FULL_DATA') {
+            finalPayload.cashflow_ledger = JSON.parse(localStorage.getItem('wg_cashflow_ledger') || '[]');
+        }
 
         let queue = this.getQueue();
         if (actionName === 'SYNC_FULL_DATA') {
@@ -19,7 +28,7 @@ const WG_SYNC = {
         const item = {
             id: 'SYNC_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
             action: actionName,
-            payload: payload,
+            payload: finalPayload,
             audit_log: actionLog,
             created_at: new Date().toISOString()
         };
@@ -42,6 +51,7 @@ const WG_SYNC = {
             bookings: Object.values(JSON.parse(localStorage.getItem('wg_bookings_map') || '{}')),
             reservations: JSON.parse(localStorage.getItem('wg_all_reservations') || '[]'),
             bills: JSON.parse(localStorage.getItem('wg_saved_bills') || '[]'),
+            cashflow_ledger: JSON.parse(localStorage.getItem('wg_cashflow_ledger') || '[]'),
             audit_logs: JSON.parse(localStorage.getItem('wg_cached_logs') || '[]')
         };
 
@@ -57,7 +67,7 @@ const WG_SYNC = {
         }
     },
 
-    // 3. ขาขึ้น: ส่งข้อมูลที่ค้างอยู่ในคิวขึ้น Google Drive
+    // 3. ขาขึ้น: ส่งข้อมูลที่ค้างอยู่ในคิวขึ้น Google Drive ทันที (1-2 วินาที)
     processQueue: async function() {
         if (this.isProcessing) return;
 
@@ -105,11 +115,10 @@ const WG_SYNC = {
         }
     },
 
-    // 4. ขาลง: ดึงรายการจองออนไลน์ใหม่จาก Google Drive ลงมาเก็บในเครื่องอัตโนมัติ
+    // 4. ขาลง: ดึงรายการจองออนไลน์ใหม่จาก Google Drive
     pullUpdatesFromDrive: async function() {
-        if (this.isPulling || this.isProcessing) return;
-        if (!navigator.onLine || this.getQueue().length > 0) return;
-        if (!WG_CONFIG.GOOGLE_SCRIPT_URL || WG_CONFIG.GOOGLE_SCRIPT_URL.includes('วางลิงก์')) return;
+        if (!this.canPullFromDrive()) return;
+        if (!navigator.onLine || !WG_CONFIG.GOOGLE_SCRIPT_URL || WG_CONFIG.GOOGLE_SCRIPT_URL.includes('วางลิงก์')) return;
 
         this.isPulling = true;
         try {
@@ -119,10 +128,10 @@ const WG_SYNC = {
                 body: JSON.stringify({ action: 'FETCH_ALL_DATA' })
             });
             const data = await res.json();
-            if (data.status !== 'success') return;
+            if (data.status !== 'success' || !this.canPullFromDrive()) return;
 
             const localRes = JSON.parse(localStorage.getItem('wg_all_reservations') || '[]');
-            const driveRes = data.reservations || [];
+            const driveRes = Array.isArray(data.reservations) ? data.reservations : [];
 
             if (driveRes.length > localRes.length) {
                 localStorage.setItem('wg_all_reservations', JSON.stringify(driveRes));
@@ -132,6 +141,7 @@ const WG_SYNC = {
 
                 if (typeof onDateChange === 'function') onDateChange();
                 if (typeof renderAllReservationsTable === 'function') renderAllReservationsTable();
+                if (typeof renderRoomGrid === 'function') renderRoomGrid();
             }
         } catch (err) {
             console.log('Background pull skipped');
@@ -139,6 +149,8 @@ const WG_SYNC = {
             this.isPulling = false;
         }
     },
+
+
 
     updateSyncBadge: function(state) {
         const badge = document.getElementById('sync-status-badge');
