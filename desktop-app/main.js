@@ -29,7 +29,6 @@ async function openOrCreateSqliteDB(folderPath) {
         db = new sqlEngine.Database();
     }
 
-    // สร้างตารางความสัมพันธ์ (Primary Key & Foreign Key)
     db.run(`
         CREATE TABLE IF NOT EXISTS Customers (
             Cus_ID TEXT PRIMARY KEY,
@@ -68,7 +67,7 @@ async function openOrCreateSqliteDB(folderPath) {
             FOREIGN KEY (Bill_NO) REFERENCES Bill_Headers(Bill_NO)
         );
     `);
-    // เพิ่มคอลัมน์ Discount ในตาราง Bill_Headers หากยังไม่มี (รองรับฐานข้อมูลเก่า)
+
     try {
         db.run("ALTER TABLE Bill_Headers ADD COLUMN Discount REAL DEFAULT 0;");
     } catch (e) { /* มีคอลัมน์นี้อยู่แล้ว */ }
@@ -89,7 +88,6 @@ function createDailyBackupSnapshot(sourceFilePath, prefixName, extName) {
         const backupFullPath = path.join(dailyDir, backupFileName);
         fs.copyFileSync(sourceFilePath, backupFullPath);
 
-        // เก็บสำรองย้อนหลัง 14 วันล่าสุด
         const files = fs.readdirSync(dailyDir)
             .filter(f => f.startsWith(prefixName + '_') && f.endsWith(extName))
             .sort();
@@ -107,7 +105,6 @@ function saveSqliteToFile(db, sqlitePath) {
     fs.writeFileSync(sqlitePath, Buffer.from(data));
     createDailyBackupSnapshot(sqlitePath, 'WannaGarden_DB', '.sqlite');
 }
-
 
 function createMainWindow() {
     Menu.setApplicationMenu(null);
@@ -129,14 +126,13 @@ function createMainWindow() {
 
     mainWindow.loadFile(path.join(__dirname, 'index.html'));
 
-    // แก้ปัญหา Windows ล็อก Focus คีย์บอร์ดเวลาเปลี่ยนหน้าหรือปิดหน้าต่างย่อย
     mainWindow.webContents.on('did-finish-load', () => {
         if (mainWindow && !mainWindow.isDestroyed()) {
             mainWindow.focus();
             mainWindow.webContents.focus();
         }
     });
-	mainWindow.on('focus', () => mainWindow.webContents.focus());
+    mainWindow.on('focus', () => mainWindow.webContents.focus());
     mainWindow.webContents.setWindowOpenHandler(() => {
         return {
             action: 'allow',
@@ -160,7 +156,6 @@ function createMainWindow() {
     });
 }
 
-// --- คำสั่งเดิม 1-4 ---
 ipcMain.handle('select-backup-folder', async () => {
     const result = await dialog.showOpenDialog(mainWindow, {
         title: 'เลือกโฟลเดอร์สำหรับเก็บฐานข้อมูลและรูปสลิปในเครื่อง',
@@ -182,7 +177,6 @@ ipcMain.handle('write-local-db', async (event, folderPath, dataObj) => {
         return { status: 'error', message: err.message };
     }
 });
-
 
 ipcMain.handle('read-local-db', async (event, folderPath) => {
     try {
@@ -209,9 +203,7 @@ ipcMain.handle('save-local-slip', async (event, folderPath, fileName, base64Data
         return { status: 'error', message: err.message };
     }
 });
-// --- คำสั่ง SQLite ใหม่: จัดการตาราง Customers, Bill_Headers, Bill_Details ---
 
-// ช่วยแปลงผลลัพธ์ SQL เป็น Array of Objects
 function queryAllRows(db, sql, params = []) {
     const stmt = db.prepare(sql);
     stmt.bind(params);
@@ -223,7 +215,6 @@ function queryAllRows(db, sql, params = []) {
     return rows;
 }
 
-// 1. ซิงค์รายชื่อลูกค้าเก่าจากการจองเดิมเข้าสู่ตาราง Customers อัตโนมัติ
 ipcMain.handle('sql-init-and-sync', async (event, folderPath, seedReservations = []) => {
     try {
         const { db, sqlitePath } = await openOrCreateSqliteDB(folderPath);
@@ -246,7 +237,6 @@ ipcMain.handle('sql-init-and-sync', async (event, folderPath, seedReservations =
     }
 });
 
-// 2. ค้นหาลูกค้าจากตาราง Customers (พิมพ์ชื่อหรือเบอร์โทร)
 ipcMain.handle('sql-search-customers', async (event, folderPath, query) => {
     try {
         const { db } = await openOrCreateSqliteDB(folderPath);
@@ -263,7 +253,6 @@ ipcMain.handle('sql-search-customers', async (event, folderPath, query) => {
     }
 });
 
-// 3. บันทึกหรืออัปเดตข้อมูลลูกค้าลงตาราง Customers และคืนค่า Cus_ID (Primary Key)
 ipcMain.handle('sql-upsert-customer', async (event, folderPath, custObj) => {
     try {
         const { db, sqlitePath } = await openOrCreateSqliteDB(folderPath);
@@ -300,7 +289,6 @@ ipcMain.handle('sql-upsert-customer', async (event, folderPath, custObj) => {
     }
 });
 
-// 4. บันทึกหัวบิล (Bill_Headers) โยงกับ Cus_ID และรายการย่อย (Bill_Details) โยงกับ Bill_NO
 ipcMain.handle('sql-save-bill', async (event, folderPath, headerObj, detailsArr) => {
     try {
         const { db, sqlitePath } = await openOrCreateSqliteDB(folderPath);
@@ -345,7 +333,6 @@ ipcMain.handle('sql-save-bill', async (event, folderPath, headerObj, detailsArr)
     }
 });
 
-// 5. ดึงข้อมูลบิลฉบับเต็ม (JOIN ตาราง Bill_Headers + Customers + Bill_Details ด้วย Bill_NO และ Cus_ID)
 ipcMain.handle('sql-get-bill-by-no', async (event, folderPath, billNo) => {
     try {
         const { db } = await openOrCreateSqliteDB(folderPath);
@@ -370,7 +357,6 @@ ipcMain.handle('sql-get-bill-by-no', async (event, folderPath, billNo) => {
     }
 });
 
-// 6. ดึงรายการบิลแยก (CLAIM) ทั้งหมดที่เคยออกไว้
 ipcMain.handle('sql-list-custom-bills', async (event, folderPath) => {
     try {
         const { db } = await openOrCreateSqliteDB(folderPath);
@@ -388,7 +374,7 @@ ipcMain.handle('sql-list-custom-bills', async (event, folderPath) => {
         return { status: 'error', message: err.message };
     }
 });
-// 7. นำเข้าฐานข้อมูลลูกค้าเก่าจำนวนมาก (Bulk Import) เข้าตาราง Customers
+
 ipcMain.handle('sql-import-customers-bulk', async (event, folderPath, customersArr = []) => {
     try {
         const { db, sqlitePath } = await openOrCreateSqliteDB(folderPath);
@@ -404,7 +390,6 @@ ipcMain.handle('sql-import-customers-bulk', async (event, folderPath, customersA
             const phone = (c.phone || '').trim();
             const taxId = (c.tax_id || '').trim();
 
-            // เช็กว่ามีรหัสลูกค้าหรือชื่อลูกค้านี้อยู่แล้วหรือไม่
             let existing = [];
             if (cusId) {
                 existing = queryAllRows(db, 'SELECT Cus_ID FROM Customers WHERE Cus_ID = ? LIMIT 1', [cusId]);
@@ -436,7 +421,7 @@ ipcMain.handle('sql-import-customers-bulk', async (event, folderPath, customersA
         return { status: 'error', message: err.message };
     }
 });
-// 8. ลบลูกค้าออกจากตาราง Customers ใน SQLite
+
 ipcMain.handle('sql-delete-customer', async (event, folderPath, cusIdOrName) => {
     try {
         const { db, sqlitePath } = await openOrCreateSqliteDB(folderPath);
@@ -455,7 +440,7 @@ ipcMain.handle('silent-print-bill', async (event, billPayload) => {
         const printWin = new BrowserWindow({
             width: 820,
             height: 600,
-            show: false, // ซ่อนหน้าต่างไว้ด้านหลัง ไม่เด้งกวนใจ
+            show: false,
             webPreferences: {
                 nodeIntegration: false,
                 contextIsolation: true,
@@ -463,25 +448,24 @@ ipcMain.handle('silent-print-bill', async (event, billPayload) => {
             }
         });
 
-        // ส่งข้อมูลบิลไปเตรียมพร้อมใน localStorage ก่อนเปิดหน้า billing.html
-        const targetId = billPayload.booking_id || '';
+        const targetId = (billPayload.bill_data && billPayload.bill_data.std_reservation)
+            ? (billPayload.bill_data.std_reservation.booking_id || '')
+            : '';
         const docType = billPayload.doc_type || 'receipt';
         const billJsonStr = JSON.stringify(billPayload);
 
-        printWin.loadFile(path.join(__dirname, 'billing.html'));
+        // เตรียมข้อมูลลง localStorage ล่วงหน้าก่อนโหลด billing.html ป้องกันบิลเก่าโผล่แทรก
+        printWin.loadURL('data:text/html;charset=utf-8,<html><body></body></html>').then(async () => {
+            await printWin.webContents.executeJavaScript(`
+                localStorage.removeItem('wg_open_bill_no_direct');
+                localStorage.setItem('wg_remote_print_payload', ${JSON.stringify(billJsonStr)});
+                localStorage.setItem('wg_print_target_booking_id', ${JSON.stringify(targetId)});
+                localStorage.setItem('wg_print_target_doc_type', ${JSON.stringify(docType)});
+            `);
 
-        printWin.webContents.once('did-finish-load', async () => {
-            try {
-                await printWin.webContents.executeJavaScript(`
-                    localStorage.setItem('wg_remote_print_payload', ${JSON.stringify(billJsonStr)});
-                    localStorage.setItem('wg_print_target_booking_id', ${JSON.stringify(targetId)});
-                    localStorage.setItem('wg_print_target_doc_type', ${JSON.stringify(docType)});
-                    if (typeof loadRemotePrintPayload === 'function') {
-                        loadRemotePrintPayload();
-                    }
-                `);
+            printWin.loadFile(path.join(__dirname, 'billing.html'));
 
-                // หน่วงเวลา 800ms ให้โลโก้และตารางวาดเสร็จสมบูรณ์ก่อนสั่งเครื่องพิมพ์ทำงาน
+            printWin.webContents.once('did-finish-load', () => {
                 setTimeout(() => {
                     printWin.webContents.print({
                         silent: true,
@@ -491,11 +475,8 @@ ipcMain.handle('silent-print-bill', async (event, billPayload) => {
                         if (success) resolve({ status: 'success' });
                         else resolve({ status: 'error', message: failureReason || 'พิมพ์ไม่สำเร็จ' });
                     });
-                }, 800);
-            } catch (err) {
-                printWin.close();
-                resolve({ status: 'error', message: err.message });
-            }
+                }, 1200);
+            });
         });
     });
 });

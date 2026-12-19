@@ -304,31 +304,30 @@
         </div>
     </div>
 
-    <div class="editor-grid">
-        <div class="editor-group autocomplete-wrap">
+    <div class="editor-grid" style="grid-template-columns: repeat(6, 1fr); gap: 10px;">
+        <!-- แถวที่ 1: ชื่อลูกค้า | เบอร์โทร | วันที่ออกเอกสาร -->
+        <div class="editor-group autocomplete-wrap" style="grid-column: span 2;">
             <label>ชื่อลูกค้า / บริษัท <span id="selected-cus-id-tag" style="color:#059669;"></span></label>
             <input type="text" id="inp-cust-name" placeholder="พิมพ์ชื่อหรือเบอร์โทรเพื่อค้นหาจาก SQL..." oninput="onCustNameInput(this.value)" onfocus="onCustNameInput(this.value)" autocomplete="off">
             <div id="cust-autocomplete-list" class="autocomplete-list hidden"></div>
         </div>
-        <div class="editor-group">
+        <div class="editor-group" style="grid-column: span 2;">
             <label>เบอร์โทรศัพท์</label>
             <input type="text" id="inp-cust-phone" placeholder="08X-XXX-XXXX" oninput="syncInputsToPreview()">
         </div>
-        <div class="editor-group">
-            <label>เลขประจำตัวผู้เสียภาษี / บัตร ปชช.</label>
-            <input type="text" id="inp-cust-tax" maxlength="13" placeholder="เลข 13 หลัก (ถ้ามี)" oninput="syncInputsToPreview()">
-        </div>
-        <div class="editor-group">
+        <div class="editor-group" style="grid-column: span 2;">
             <label>วันที่ออกเอกสาร (เลือกเปลี่ยนวันได้)</label>
             <input type="date" id="inp-issue-date" onchange="syncInputsToPreview()">
         </div>
-        <div class="editor-group" style="grid-column: span 2;">
+
+        <!-- แถวที่ 2: ที่อยู่ลูกค้า (ชิดหน้า) | เลขประจำตัวผู้เสียภาษี (ด้านขวา) -->
+        <div class="editor-group" style="grid-column: span 4;">
             <label>ที่อยู่ลูกค้า / บริษัท</label>
             <input type="text" id="inp-cust-address" placeholder="ระบุที่อยู่สำหรับออกเอกสาร" oninput="syncInputsToPreview()">
         </div>
         <div class="editor-group" style="grid-column: span 2;">
-            <label>หมายเหตุเพิ่มเติม (เช่น เลขทะเบียนรถ กข-1234)</label>
-            <input type="text" id="inp-extra-remark" placeholder="ระบุทะเบียนรถ หรือข้อความเพิ่มเติมในช่องหมายเหตุ" oninput="syncInputsToPreview()">
+            <label>เลขประจำตัวผู้เสียภาษี / บัตร ปชช.</label>
+            <input type="text" id="inp-cust-tax" maxlength="13" placeholder="เลข 13 หลัก (ถ้ามี)" oninput="syncInputsToPreview()">
         </div>
     </div>
 
@@ -350,10 +349,6 @@
                 <select id="sel-custom-room" style="padding:5px 8px; border:1px solid #d1d5db; border-radius:5px; min-width:170px;"></select>
             </div>
             <button type="button" class="btn btn-primary" style="padding:6px 12px; font-size:12px;" onclick="addCustomBillItem()">+ เพิ่มรายการลงบิล</button>
-            <div style="margin-left:auto;">
-                <label style="font-size:11px; display:block; font-weight:600; color:#b45309;">ส่วนลดรวมท้ายบิล (บาท)</label>
-                <input type="number" id="inp-custom-discount" value="0" min="0" style="width:120px; padding:5px 8px; border:1.5px solid #f59e0b; border-radius:5px; font-weight:700; text-align:right; color:#b45309;" oninput="onCustomDiscountChange(this.value)">
-            </div>
         </div>
 
         <table class="mini-edit-table">
@@ -369,7 +364,19 @@
             <tbody id="custom-edit-tbody"></tbody>
         </table>
     </div>
+
+    <!-- แถวล่างสุดใต้ตารางรายการ: ซ้าย = ช่องหมายเหตุยาวเต็มพื้นที่ (ไม่มีป้ายชื่อด้านบน) | ขวา = ส่วนลดรวมท้ายบิล (เว้นระยะห่างชัดเจน) -->
+    <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:28px; margin-top:12px; flex-wrap:wrap;">
+        <div class="editor-group" style="flex: 1; min-width: 280px;">
+            <input type="text" id="inp-extra-remark" placeholder="ระบุทะเบียนรถ หรือข้อความเพิ่มเติมในช่องหมายเหตุ" oninput="syncInputsToPreview()" style="height: 36px;">
+        </div>
+        <div id="custom-discount-box" style="flex-shrink: 0; text-align: right;">
+            <label style="font-size:11.5px; display:block; font-weight:600; color:#b45309; margin-bottom:3px;">ส่วนลดรวมท้ายบิล (บาท)</label>
+            <input type="number" id="inp-custom-discount" value="0" min="0" style="width:140px; height:36px; padding:5px 10px; border:1.5px solid #f59e0b; border-radius:6px; font-weight:700; text-align:right; color:#b45309; background:#fffbeb;" oninput="onCustomDiscountChange(this.value)">
+        </div>
+    </div>
 </div>
+
 
 <div id="paper-canvas" class="paper-sheet mode-a5-landscape">
 
@@ -488,7 +495,7 @@
 
     const targetBookingId = localStorage.getItem('wg_print_target_booking_id');
     const targetDocType = localStorage.getItem('wg_print_target_doc_type') || 'receipt';
-    let stdReservation = allReservations.find(r => r.booking_id === targetBookingId) || allReservations[allReservations.length - 1] || null;
+	let stdReservation = targetBookingId ? (allReservations.find(r => r.booking_id === targetBookingId) || null) : null;
 
     let currentMode = 'standard';
     let activeCustomBill = null;
@@ -609,17 +616,20 @@
         await refreshCustomHistoryFromSQL();
 
         const directBillNo = localStorage.getItem('wg_open_bill_no_direct');
-        if (directBillNo) {
+        const remotePayloadRaw = localStorage.getItem('wg_remote_print_payload');
+
+        if (remotePayloadRaw) {
+            loadRemotePrintPayload();
+        } else if (directBillNo) {
             localStorage.removeItem('wg_open_bill_no_direct');
             switchBillMode('custom', true);
             await loadExistingCustomBillFromSQL(directBillNo);
-        } else if (localStorage.getItem('wg_remote_print_payload')) {
-            loadRemotePrintPayload();
         } else if (stdReservation) {
             switchBillMode(targetDocType === 'voucher' ? 'voucher' : 'custom');
         } else {
             switchBillMode('custom');
         }
+
 
         if (navigator.onLine && WG_CONFIG.GOOGLE_SCRIPT_URL) {
             try {
@@ -1513,9 +1523,10 @@
                 switchBillMode('voucher');
             } else if (bData.custom_bill) {
                 activeCustomBill = bData.custom_bill;
-                currentMode = 'custom';
+                switchBillMode('custom', true);
                 loadCustomBillObjectToForm(activeCustomBill);
             }
+
 
             document.getElementById('inp-cust-name').value = bData.cust_name || '';
             document.getElementById('inp-cust-phone').value = bData.cust_phone || '';

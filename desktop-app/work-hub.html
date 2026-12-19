@@ -31,7 +31,6 @@
             margin: 0;
         }
 
-        /* เรียงเป็นรายการแถวเดียวลงมา กะทัดรัด สวยงาม */
         .menu-list {
             display: flex;
             flex-direction: column;
@@ -111,20 +110,21 @@
         <h2>เลือกส่วนงานที่ต้องการปฏิบัติงาน</h2>
         <p>ระบบบันทึกชื่อผู้ปฏิบัติงานลงในทุกรายการโดยอัตโนมัติ</p>
     </div>
-    <!-- กล่องควบคุมคิวพิมพ์ข้ามเครื่อง (แสดงเมื่อมีคิวรอพิมพ์ หรือเปิดโหมดเครื่องหลัก) -->
+
+    <!-- กล่องควบคุมคิวพิมพ์ข้ามเครื่อง -->
     <div id="printQueueBanner" style="background:#ffffff; border:1.5px solid #bae6fd; border-radius:14px; padding:12px 16px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; box-shadow:0 2px 6px rgba(2,132,199,0.08);">
         <div>
             <div style="font-size:14px; font-weight:600; color:#0369a1;">
-                🖨️ คิวสั่งพิมพ์จากเคาน์เตอร์: <span id="pqCountText" style="color:#dc2626;">0 รายการ</span>
+                🖨️ คิวสั่งพิมพ์จากเคาน์เตอร์: <span id="pqCountText" style="color:#dc2626;">0 รายการรอพิมพ์</span>
             </div>
-            <label style="font-size:12px; color:#475569; display:inline-flex; align-items:center; gap:5px; margin-top:4px; cursor:pointer;">
-                <input type="checkbox" id="chkAutoPrintHost" onchange="toggleAutoPrintHost(this.checked)">
-                ตั้งเครื่องนี้เป็น <strong>เครื่องหลักรับพิมพ์อัตโนมัติ</strong> (ใส่กระดาษ A5 รอไว้ได้เลย)
+            <label style="font-size:12.5px; color:#334155; display:inline-flex; align-items:center; gap:6px; margin-top:4px; cursor:pointer; font-weight:500;">
+                <input type="checkbox" id="chkMainPrintHost" onchange="toggleMainPrintHost(this.checked)" style="width:16px; height:16px; accent-color:#0284c7;">
+                ตั้งเครื่องนี้เป็น <strong>เครื่องหลักรับคิวพิมพ์</strong> (รอและกดพิมพ์เองเมื่อกระดาษพร้อม)
             </label>
         </div>
         <div style="display:flex; gap:6px;">
-            <button type="button" class="btn btn-outline" style="padding:6px 10px; font-size:12px;" onclick="checkPrintQueueNow(false)">🔄 เช็กคิว</button>
-            <button type="button" id="btnPrintAllQueue" class="btn btn-primary" style="padding:6px 12px; font-size:12.5px; background:#0284c7;" onclick="checkPrintQueueNow(true)">🖨️ พิมพ์คิวทั้งหมดทันที</button>
+            <button type="button" class="btn btn-outline" style="padding:6px 10px; font-size:12px;" onclick="WG_PRINT_QUEUE.fetchQueue()">🔄 เช็กคิว</button>
+            <button type="button" class="btn btn-primary" style="padding:6px 12px; font-size:12.5px; background:#0284c7;" onclick="WG_PRINT_QUEUE.openModal()">📋 เปิดคิว & เริ่มพิมพ์</button>
         </div>
     </div>
 
@@ -196,87 +196,33 @@
             document.getElementById('nav-logo').src = settings.logo_app;
             document.getElementById('nav-logo').classList.remove('hidden');
         }
+
+        let savedHost = localStorage.getItem('wg_is_main_print_host');
+        if (savedHost === null) {
+            savedHost = window.desktopAPI ? 'true' : 'false';
+            localStorage.setItem('wg_is_main_print_host', savedHost);
+        }
+        const chk = document.getElementById('chkMainPrintHost');
+        if (chk) chk.checked = (savedHost === 'true');
+
         WG_SYNC.initAutoSync();
     });
+
+    function toggleMainPrintHost(isChecked) {
+        localStorage.setItem('wg_is_main_print_host', isChecked ? 'true' : 'false');
+        if (typeof WG_PRINT_QUEUE !== 'undefined') {
+            WG_PRINT_QUEUE.updateTopButtonUI();
+            if (isChecked) WG_PRINT_QUEUE.fetchQueue();
+        }
+        alert(isChecked
+            ? '✅ ตั้งเครื่องนี้เป็น "เครื่องหลักรับคิวพิมพ์" แล้ว\n(ปุ่มแจ้งเตือนคิวพิมพ์จะแสดงบนแถบด้านบนสุด และรอให้คุณกดเริ่มพิมพ์เอง)'
+            : 'ℹ️ ปิดโหมดเครื่องหลักบนเครื่องนี้แล้ว (ซ่อนปุ่มแจ้งเตือนคิวพิมพ์ด้านบน)');
+    }
 
     function openBillingModule() {
         localStorage.removeItem('wg_print_target_booking_id');
         window.open('billing.html', '_blank');
     }
-    let isPrintingQueueNow = false;
-
-    window.addEventListener('DOMContentLoaded', () => {
-        const isHost = localStorage.getItem('wg_is_main_print_host') === 'true';
-        const chk = document.getElementById('chkAutoPrintHost');
-        if (chk) chk.checked = isHost;
-
-        // เช็กคิวพิมพ์ครั้งแรกหลังเปิดหน้า 2 วินาที และเช็กซ้ำทุก 15 วินาที
-        setTimeout(() => checkPrintQueueNow(isHost), 2000);
-        setInterval(() => {
-            const autoMode = localStorage.getItem('wg_is_main_print_host') === 'true';
-            checkPrintQueueNow(autoMode);
-        }, 15000);
-    });
-
-    function toggleAutoPrintHost(checked) {
-        localStorage.setItem('wg_is_main_print_host', checked ? 'true' : 'false');
-        if (checked) {
-            alert('✅ เปิดโหมดเครื่องหลักรับพิมพ์อัตโนมัติแล้ว\n(กรุณาใส่กระดาษ A5 แนวนอนเตรียมไว้ในถาดเครื่องพิมพ์)');
-            checkPrintQueueNow(true);
-        }
-    }
-
-    async function checkPrintQueueNow(shouldAutoPrint = false) {
-        if (isPrintingQueueNow || !navigator.onLine || !WG_CONFIG.GOOGLE_SCRIPT_URL) return;
-        try {
-            const res = await fetch(WG_CONFIG.GOOGLE_SCRIPT_URL, {
-                method: 'POST',
-                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify({ action: 'FETCH_PRINT_QUEUE' })
-            });
-            const data = await res.json();
-            if (!data || data.status !== 'success') return;
-
-            const jobs = data.jobs || [];
-            const countEl = document.getElementById('pqCountText');
-            if (countEl) countEl.textContent = `${jobs.length} รายการรอพิมพ์`;
-
-            if (jobs.length === 0 || !shouldAutoPrint) return;
-
-            // ตรวจสอบว่าเปิดบนแอป Desktop ที่มีคำสั่ง silentPrintBill หรือไม่
-            if (!window.desktopAPI || !window.desktopAPI.silentPrintBill) {
-                console.log('พบคิวพิมพ์ ' + jobs.length + ' รายการ (ต้องเปิดผ่านโปรแกรมบนเครื่องหลักเพื่อสั่งพิมพ์อัตโนมัติ)');
-                return;
-            }
-
-            isPrintingQueueNow = true;
-            const printedJobIds = [];
-
-            for (const job of jobs) {
-                const printRes = await window.desktopAPI.silentPrintBill(job);
-                if (printRes && printRes.status === 'success') {
-                    printedJobIds.push(job.job_id);
-                }
-            }
-
-            if (printedJobIds.length > 0) {
-                await fetch(WG_CONFIG.GOOGLE_SCRIPT_URL, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({
-                        action: 'MARK_PRINT_JOB_DONE',
-                        payload: { job_ids: printedJobIds }
-                    })
-                });
-                if (countEl) countEl.textContent = `${Math.max(0, jobs.length - printedJobIds.length)} รายการรอพิมพ์`;
-            }
-        } catch (e) {
-            console.log('Print queue check skipped:', e);
-        } finally {
-            isPrintingQueueNow = false;
-        }
-    }
-	
 </script>
 </body>
 </html>
