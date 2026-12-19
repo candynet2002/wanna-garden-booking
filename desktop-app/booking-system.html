@@ -279,11 +279,18 @@
         <input type="hidden" id="cancel-target-id">
         <div id="cancel-summary-info" style="background:#f8fafc; padding:12px; border-radius:8px; font-size:14px; margin-bottom:14px; border:1px solid #e2e8f0;"></div>
         
-        <div class="form-group">
-            <label>จำนวนเงินที่คืนให้ลูกค้าจริง (บาท) *</label>
-            <input type="number" id="cancel-refund-amount" class="form-control" value="0" min="0" style="font-weight:600; font-size:16px;">
-            <div style="font-size:12px; color:#6b7280; margin-top:4px;">*ใส่ <strong>0</strong> หากยึดเงินมัดจำ (ไม่คืนเงิน) หรือใส่ตามยอดที่โอนคืนจริง</div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div class="form-group">
+                <label>💵 คืนเป็นเงินสด (บาท)</label>
+                <input type="number" id="cancel-refund-cash" class="form-control" value="0" min="0" style="font-weight:600; font-size:15px;">
+            </div>
+            <div class="form-group">
+                <label>📱 คืนเป็นเงินโอน (บาท)</label>
+                <input type="number" id="cancel-refund-transfer" class="form-control" value="0" min="0" style="font-weight:600; font-size:15px;">
+            </div>
         </div>
+        <div style="font-size:12px; color:#6b7280; margin:-8px 0 10px 0;">*ใส่ <strong>0</strong> ทั้งสองช่องหากยึดเงินมัดจำ (ไม่คืนเงิน) หรือระบุตามช่องทางที่คืนจริง</div>
+
         <div class="form-group">
             <label>เหตุผลการยกเลิก / หมายเหตุ</label>
             <input type="text" id="cancel-reason" class="form-control" placeholder="เช่น ลูกค้ายกเลิกกะทันหัน (ยึดมัดจำ), คีย์ข้อมูลผิด">
@@ -321,6 +328,7 @@
 <script src="../shared/auth.js"></script>
 <script src="../shared/sync.js"></script>
 <script src="../shared/line-notify.js"></script>
+<script src="../shared/cashflow.js"></script>
 <script>
     let settings = WG_CONFIG.getSettings();
     let allReservations = JSON.parse(localStorage.getItem('wg_all_reservations') || '[]');
@@ -463,10 +471,8 @@
             if (res.status === 'cancelled') return false;
             if (editingBookingId && res.booking_id === editingBookingId) return false;
             
-            // 1. ถ้าลูกค้ากดเช็กเอาท์ / คืนห้องเรียบร้อยแล้ว ให้ถือว่าห้องว่างทันที!
             if (res.checked_out === true || res.status === 'checked_out') return false;
 
-            // 2. ถ้าเป็นพักชั่วคราว (short_time) และเลยเวลาสิ้นสุดชั่วคราวแล้ว ให้ถือว่าห้องว่างทันที!
             if (res.stay_type === 'short_time' && res.short_end_at) {
                 const endDt = new Date(res.short_end_at);
                 if (!isNaN(endDt.getTime()) && now >= endDt) return false;
@@ -477,7 +483,6 @@
             return (checkIn < res.check_out && checkOut > res.check_in);
         });
     }
-
 
     function onDateChange() {
         const chkIn = document.getElementById('chk-in-date').value;
@@ -773,11 +778,20 @@
             ? (bkPaidAtVal ? new Date(bkPaidAtVal).toISOString() : (oldRec && oldRec.paid_at ? oldRec.paid_at : nowISO))
             : null;
 
+        const newCashTotal = parseFloat(document.getElementById('bk-cash-amount')?.value) || 0;
+        const newTransferTotal = parseFloat(document.getElementById('bk-transfer-amount')?.value) || 0;
+        const oldCashTotal = oldRec ? (Number(oldRec.cash_amount) || 0) : 0;
+        const oldTransferTotal = oldRec ? (Number(oldRec.transfer_amount) || 0) : 0;
+        const deltaCash = Math.max(0, newCashTotal - oldCashTotal);
+        const deltaTransfer = Math.max(0, newTransferTotal - oldTransferTotal);
+        const fixedDeposit = (oldRec && oldRec.deposit_amount !== undefined) ? Number(oldRec.deposit_amount) : paid;
+
         const bookingRecord = {
             booking_id: oldRec ? oldRec.booking_id : ('BK_' + Date.now()),
             invoice_no: oldRec ? (oldRec.invoice_no || '') : '',
             locked_bill_no: oldRec ? (oldRec.locked_bill_no || '') : '',
             voucher_no: oldRec ? (oldRec.voucher_no || '') : '',
+            deposit_amount: fixedDeposit,
             cus_id: savedCusId,
             source: oldRec ? (oldRec.source || 'counter_staff') : 'counter_staff',
             check_in: chkIn,
@@ -794,8 +808,8 @@
             paid_amount: paid,
             balance_due: balanceDue,
             balance: balanceDue,
-            cash_amount: parseFloat(document.getElementById('bk-cash-amount')?.value) || 0,
-            transfer_amount: parseFloat(document.getElementById('bk-transfer-amount')?.value) || 0,
+            cash_amount: newCashTotal,
+            transfer_amount: newTransferTotal,
             paid_at: resolvedPaidAt,
             received_by: paid > 0 ? staffDisplay : null,
             refund_amount: oldRec ? (oldRec.refund_amount || 0) : 0,
@@ -814,6 +828,20 @@
         if (existingIdx !== -1) allReservations[existingIdx] = bookingRecord;
         else allReservations.push(bookingRecord);
         localStorage.setItem('wg_all_reservations', JSON.stringify(allReservations));
+
+        if (typeof WG_CASHFLOW !== 'undefined' && (deltaCash > 0 || deltaTransfer > 0)) {
+            WG_CASHFLOW.recordIncome({
+                booking_id: bookingRecord.booking_id,
+                room_names: roomList.map(r => r.room_name).join(', '),
+                cust_name: custName,
+                category: oldRec ? 'ROOM_PAYMENT' : 'DEPOSIT',
+                cash_in: deltaCash,
+                transfer_in: deltaTransfer,
+                paid_at: resolvedPaidAt,
+                note: oldRec ? 'รับชำระเพิ่มเติมจากการแก้ไขจอง' : 'รับเงินมัดจำ/ชำระตอนจอง',
+                staff_name: staffDisplay
+            });
+        }
 
         const todayStr = new Date().toISOString().split('T')[0];
         const bookingsMap = JSON.parse(localStorage.getItem('wg_bookings_map') || '{}');
@@ -873,6 +901,7 @@
         editingBookingId = null;
 
         if ((docType === 'voucher' || docType === 'receipt') && roomList.length > 0) {
+            localStorage.removeItem('wg_remote_print_payload');
             localStorage.setItem('wg_print_target_booking_id', bookingRecord.booking_id);
             localStorage.setItem('wg_print_target_doc_type', docType);
             window.open('billing.html', '_blank');
@@ -956,7 +985,6 @@
         renderAllReservationsTable();
     }
 
-    // ตรวจสอบยอดค้างและสถานะชำระเงินให้ตรงกับ counter.html และ report.html 100%
     function renderAllReservationsTable() {
         allReservations = JSON.parse(localStorage.getItem('wg_all_reservations') || '[]');
         const tbody = document.getElementById('all-reservations-tbody');
@@ -1016,8 +1044,8 @@
             <div><strong>ยอดรวมสุทธิตามบิล:</strong> ${(res.net_total || 0).toLocaleString()} บาท</div>
             <div><strong>ยอดที่ลูกค้าชำระเข้ามาแล้ว:</strong> <span style="color:#15803d; font-weight:600;">${(res.paid_amount || 0).toLocaleString()} บาท</span></div>
         `;
-        document.getElementById('cancel-refund-amount').value = 0;
-        document.getElementById('cancel-refund-amount').max = res.paid_amount || 0;
+        document.getElementById('cancel-refund-cash').value = 0;
+        document.getElementById('cancel-refund-transfer').value = 0;
         document.getElementById('cancel-reason').value = '';
         document.getElementById('cancel-refund-modal').classList.remove('hidden');
     }
@@ -1032,26 +1060,47 @@
         if (!res) return;
 
         const paidAmount = Number(res.paid_amount) || 0;
-        const refundAmount = Math.max(0, Number(document.getElementById('cancel-refund-amount').value) || 0);
+        const refundCash = Math.max(0, Number(document.getElementById('cancel-refund-cash').value) || 0);
+        const refundTransfer = Math.max(0, Number(document.getElementById('cancel-refund-transfer').value) || 0);
+        const refundAmount = refundCash + refundTransfer;
+
         if (refundAmount > paidAmount) {
             return alert(`ไม่สามารถคืนเงินเกินยอดที่ลูกค้าชำระเข้ามาจริง (${paidAmount.toLocaleString()} บาท)`);
         }
 
         const user = WG_AUTH.getCurrentUser();
         const staffDisplay = getStaffDisplay(user);
-        const reason = document.getElementById('cancel-reason').value.trim() || (refundAmount === 0 ? 'ไม่คืนเงิน (ยึดมัดจำ)' : `คืนเงิน ${refundAmount} บาท`);
+        const reason = document.getElementById('cancel-reason').value.trim() || (refundAmount === 0 ? 'ไม่คืนเงิน (ยึดมัดจำ)' : `คืนเงิน ${refundAmount} บาท (สด ${refundCash} / โอน ${refundTransfer})`);
         const netRetained = Math.max(0, paidAmount - refundAmount);
 
         res.status = 'cancelled';
         res.refund_amount = refundAmount;
+        res.refund_cash = refundCash;
+        res.refund_transfer = refundTransfer;
         res.net_retained = netRetained;
         res.cancel_reason = reason;
         res.cancelled_by = staffDisplay;
         res.cancelled_at = new Date().toISOString();
         localStorage.setItem('wg_all_reservations', JSON.stringify(allReservations));
 
+        const rooms = res.rooms || [];
+        const roomNames = rooms.map(r => r.room_name).join(', ');
+
+        if (typeof WG_CASHFLOW !== 'undefined' && refundAmount > 0) {
+            WG_CASHFLOW.recordExpense({
+                booking_id: bookingId,
+                room_names: roomNames,
+                cust_name: res.cust_name,
+                category: 'DEPOSIT_REFUND',
+                cash_out: refundCash,
+                transfer_out: refundTransfer,
+                note: `คืนมัดจำ (${reason})`,
+                staff_name: staffDisplay
+            });
+        }
+
         const bookingsMap = JSON.parse(localStorage.getItem('wg_bookings_map') || '{}');
-        (res.rooms || []).forEach(r => {
+        rooms.forEach(r => {
             if (bookingsMap[r.room_id]) {
                 bookingsMap[r.room_id] = { room_id: r.room_id, room_name: r.room_name, status: WG_CONFIG.ROOM_STATUS.AVAILABLE, payment_status: WG_CONFIG.PAYMENT_STATUS.UNPAID, fname: '', lname: '', phone: '', nights: 1, services: {}, discount: 0, net_total: 0 };
             }
@@ -1059,7 +1108,6 @@
         localStorage.setItem('wg_bookings_map', JSON.stringify(bookingsMap));
 
         const savedBills = JSON.parse(localStorage.getItem('wg_saved_bills') || '[]');
-        const rooms = res.rooms || [];
         const retainedPerRoom = rooms.length > 0 ? (netRetained / rooms.length) : 0;
         savedBills.forEach(bill => {
             if (bill.booking_id === bookingId || (res.locked_bill_no && bill.bill_no === res.locked_bill_no)) {
@@ -1069,15 +1117,14 @@
         });
         localStorage.setItem('wg_saved_bills', JSON.stringify(savedBills));
 
-        const roomNames = rooms.map(r => r.room_name).join(', ');
-        const log = WG_AUTH.stampAction('CANCEL_BOOKING', `ยกเลิกห้อง [${roomNames}] ลูกค้า ${res.cust_name} | คืนเงิน: ${refundAmount} บ. | คงเหลือรายรับสุทธิ: ${netRetained} บ. (${reason})`);
+        const log = WG_AUTH.stampAction('CANCEL_BOOKING', `ยกเลิกห้อง [${roomNames}] ลูกค้า ${res.cust_name} | คืนสด: ${refundCash} บ. / คืนโอน: ${refundTransfer} บ. | คงเหลือสุทธิ: ${netRetained} บ. (${reason})`);
         WG_SYNC.saveAndQueue('SYNC_FULL_DATA', { bookings: Object.values(bookingsMap), reservations: allReservations, bills: savedBills }, log);
 
         const cancelLineMsg =
             `❌ แจ้งยกเลิกการจองห้องพัก (Wn_stay_App)\n` +
             `🏠 ห้องพัก: ${roomNames} (${res.check_in} ถึง ${res.check_out})\n` +
             `👤 ลูกค้า: ${res.cust_name}\n` +
-            `💸 คืนเงินให้ลูกค้า: ${refundAmount.toLocaleString()} บาท\n` +
+            `💸 คืนเงินให้ลูกค้า: ${refundAmount.toLocaleString()} บาท (สด ${refundCash.toLocaleString()} / โอน ${refundTransfer.toLocaleString()})\n` +
             `💰 รายรับสุทธิคงเหลือ: ${netRetained.toLocaleString()} บาท\n` +
             `📝 เหตุผล: ${reason}\n` +
             `🧑‍💼 ผู้ทำรายการ: ${staffDisplay}`;
@@ -1086,7 +1133,7 @@
         closeCancelModal();
         onDateChange();
         renderAllReservationsTable();
-        alert(`ยกเลิกการจองเรียบร้อย (คืนเงิน ${refundAmount.toLocaleString()} บ. / คงเหลือรายรับสุทธิ ${netRetained.toLocaleString()} บ.)`);
+        alert(`ยกเลิกการจองเรียบร้อย (คืนเงินสด ${refundCash.toLocaleString()} บ. / โอน ${refundTransfer.toLocaleString()} บ.)`);
     }
 
     function editActiveReservation(bookingId) {
@@ -1123,7 +1170,7 @@
         document.getElementById('cust-tax-id').value = res.cust_tax_id || '';
         document.getElementById('bill-discount').value = res.bill_discount || 0;
         document.getElementById('paid-amount').value = res.paid_amount || 0;
-        // ดึงยอดเงินสด / เงินโอน และวันเวลารับเงินเดิมมาแสดง
+
         const savedCash = Number(res.cash_amount || 0);
         const savedTransfer = Number(res.transfer_amount || 0);
         if (document.getElementById('bk-chk-cash')) {
@@ -1170,6 +1217,7 @@
     }
 
     function reprintReservation(bookingId, docType) {
+        localStorage.removeItem('wg_remote_print_payload');
         localStorage.setItem('wg_print_target_booking_id', bookingId);
         localStorage.setItem('wg_print_target_doc_type', docType || 'receipt');
         window.open('billing.html', '_blank');
@@ -1272,6 +1320,12 @@
         const user = WG_AUTH.getCurrentUser();
         const staffDisplay = getStaffDisplay(user);
         const currentPaid = Number(res.paid_amount) || 0;
+
+        // คงยอดเงินมัดจำครั้งแรก (deposit_amount) ไว้คงที่ ไม่บวกเพิ่มตามยอดทยอยจ่าย
+        if (res.deposit_amount === undefined) {
+            res.deposit_amount = currentPaid;
+        }
+
         res.cash_amount = (Number(res.cash_amount) || 0) + addCash;
         res.transfer_amount = (Number(res.transfer_amount) || 0) + addTransfer;
         res.paid_amount = currentPaid + totalAdded;
@@ -1283,13 +1337,29 @@
 
         localStorage.setItem('wg_all_reservations', JSON.stringify(allReservations));
 
+        const roomNames = (res.rooms || []).map(r => r.room_name).join(', ');
+
+        // บันทึกลงสมุดบัญชีเฉพาะยอดเงินใหม่ที่รับเพิ่มในวันนี้เท่านั้น
+        if (typeof WG_CASHFLOW !== 'undefined' && totalAdded > 0) {
+            WG_CASHFLOW.recordIncome({
+                booking_id: bookingId,
+                room_names: roomNames,
+                cust_name: res.cust_name,
+                category: 'ROOM_PAYMENT',
+                cash_in: addCash,
+                transfer_in: addTransfer,
+                paid_at: res.paid_at,
+                note: res.balance_due <= 0 ? 'ชำระยอดค้างครบถ้วน' : `ทยอยชำระค่าห้อง (คงเหลือค้าง ${res.balance_due.toLocaleString()} บ.)`,
+                staff_name: staffDisplay
+            });
+        }
+
         const bookingsMap = JSON.parse(localStorage.getItem('wg_bookings_map') || '{}');
         (res.rooms || []).forEach(r => {
             if (bookingsMap[r.room_id]) bookingsMap[r.room_id].payment_status = res.payment_status;
         });
         localStorage.setItem('wg_bookings_map', JSON.stringify(bookingsMap));
 
-        const roomNames = (res.rooms || []).map(r => r.room_name).join(', ');
         const log = WG_AUTH.stampAction('PAY_BALANCE', `รับชำระยอดค้างห้อง [${roomNames}] ลูกค้า ${res.cust_name} (สด ${addCash} บ. / โอน ${addTransfer} บ.)`);
         WG_SYNC.saveAndQueue('SYNC_FULL_DATA', { bookings: Object.values(bookingsMap), reservations: allReservations }, log);
 

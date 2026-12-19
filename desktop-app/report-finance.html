@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>รายงานการเงิน & ตรวจนับลิ้นชักกะ - Wanna Garden</title>
+  <link rel="stylesheet" href="../shared/style.css">
+  <style>
+    body { background: #f8fafc; margin: 0; font-family: 'Prompt', sans-serif; color: #1e293b; }
+    .top-bar {
+      background: linear-gradient(135deg, #0f766e 0%, #115e59 100%);
+      color: #fff; padding: 12px 20px; display: flex; justify-content: space-between;
+      align-items: center; flex-wrap: wrap; gap: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+    }
+    .container { max-width: 1200px; margin: 18px auto; padding: 0 16px 40px 16px; }
+    .filter-card {
+      background: #fff; border-radius: 12px; padding: 14px 18px; border: 1px solid #e2e8f0;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+      margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.03);
+    }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .kpi-card { background: #fff; border-radius: 12px; padding: 16px; border: 1px solid #e2e8f0; box-shadow: 0 1px 4px rgba(0,0,0,0.03); }
+    .kpi-label { font-size: 13px; color: #64748b; margin-bottom: 4px; }
+    .kpi-val { font-size: 24px; font-weight: 700; }
+    .kpi-sub { font-size: 12px; color: #475569; margin-top: 6px; line-height: 1.5; }
+    .table-card { background: #fff; border-radius: 12px; border: 1px solid #e2e8f0; overflow: hidden; }
+    .table-header { padding: 12px 16px; background: #f1f5f9; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th { background: #f8fafc; color: #475569; font-weight: 600; text-align: left; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; white-space: nowrap; }
+    td { padding: 10px 12px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+    tr:hover td { background: #f8fafc; }
+    .badge-cat { padding: 3px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600; display: inline-block; }
+    .cat-deposit { background: #e0f2fe; color: #0369a1; }
+    .cat-payment { background: #dcfce7; color: #15803d; }
+    .cat-refund { background: #fee2e2; color: #b91c1c; }
+    .cat-expense { background: #fef3c7; color: #b45309; }
+    .modal-overlay { position: fixed; inset: 0; background: rgba(15,23,42,0.6); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 16px; }
+    .modal-box { background: #fff; border-radius: 14px; width: 100%; max-width: 460px; padding: 22px; box-shadow: 0 20px 40px rgba(0,0,0,0.25); }
+    @media print { .no-print { display: none !important; } body { background: #fff; } }
+  </style>
+</head>
+<body>
+
+  <header class="top-bar no-print">
+    <div>
+      <strong style="font-size:17px;">💵 ระบบบัญชีรายรับ-รายจ่าย & ตรวจนับเงินลิ้นชักกะ</strong>
+      <div style="font-size:12px; opacity:0.85;">คำนวณเฉพาะเงินที่รับเข้าและจ่ายออกจริงตามวันเวลาที่เกิดรายการ</div>
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button type="button" class="btn btn-outline" style="color:#fff; border-color:rgba(255,255,255,0.4);" onclick="window.print()">🖨️ พิมพ์ใบส่งกะ</button>
+      <a href="report.html" class="btn btn-outline" style="color:#fff; border-color:rgba(255,255,255,0.4); text-decoration:none;">📊 หน้ารายงานหลัก</a>
+      <a href="work-hub.html" class="btn btn-outline" style="color:#fff; border-color:rgba(255,255,255,0.4); text-decoration:none;">⬅ กลับหน้าหลัก</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ตัวกรองวันโรงแรมและกะ -->
+    <div class="filter-card no-print">
+      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+        <label style="font-weight:600; font-size:14px;">📅 วันที่ทำการโรงแรม:</label>
+        <input type="date" id="finDate" class="form-control" style="width:auto; padding:6px 10px;" onchange="renderCashflowReport()">
+        <select id="finShift" class="form-control" style="width:auto; padding:6px 12px;" onchange="renderCashflowReport()">
+          <option value="all">ทั้งวันโรงแรม (07:30 - 07:29 น.)</option>
+          <option value="morning">☀️ กะเช้า (07:30 - 17:00 น.)</option>
+          <option value="night">🌙 กะดึก (17:00 - 07:29 น.)</option>
+        </select>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-primary" style="background:#d97706;" onclick="openManualTxModal()">➕ บันทึกรายรับ / รายจ่ายกิจการ</button>
+      </div>
+    </div>
+
+    <!-- สรุปยอดเงินสุทธิในลิ้นชักและบัญชี -->
+    <div class="kpi-grid">
+      <div class="kpi-card" style="border-left: 5px solid #16a34a;">
+        <div class="kpi-label">💵 เงินสดสุทธิในลิ้นชัก (Cash Net)</div>
+        <div class="kpi-val" id="kpiNetCash" style="color:#16a34a;">0.00 ฿</div>
+        <div class="kpi-sub" id="kpiCashDetail">รับเข้า: +0 ฿ | จ่ายออก/คืนมัดจำ: -0 ฿</div>
+      </div>
+
+      <div class="kpi-card" style="border-left: 5px solid #2563eb;">
+        <div class="kpi-label">📱 เงินโอนสุทธิในบัญชี (Transfer Net)</div>
+        <div class="kpi-val" id="kpiNetTransfer" style="color:#2563eb;">0.00 ฿</div>
+        <div class="kpi-sub" id="kpiTransferDetail">โอนเข้า: +0 ฿ | โอนออก/คืนมัดจำ: -0 ฿</div>
+      </div>
+
+      <div class="kpi-card" style="border-left: 5px solid #0f766e;">
+        <div class="kpi-label">💎 ยอดสุทธิรวมทั้งหมด (เงินสด + โอน)</div>
+        <div class="kpi-val" id="kpiGrandNet" style="color:#0f766e;">0.00 ฿</div>
+        <div class="kpi-sub" id="kpiShiftLabel">รอบกะที่เลือก</div>
+      </div>
+    </div>
+
+    <!-- ตารางรายการเดินบัญชีรายครั้ง -->
+    <div class="table-card">
+      <div class="table-header">
+        <strong>📋 รายการเงินเข้า - เงินออกจริงตามลำดับเวลา</strong>
+        <span id="txCountBadge" style="font-size:12.5px; color:#475569; font-weight:600;">0 รายการ</span>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>วัน - เวลา</th>
+              <th>ประเภท</th>
+              <th>ห้องพัก</th>
+              <th>ลูกค้า / รายละเอียด</th>
+              <th style="text-align:right; color:#15803d;">💵 เงินสด (บาท)</th>
+              <th style="text-align:right; color:#1d4ed8;">📱 เงินโอน (บาท)</th>
+              <th style="text-align:right;">💎 สุทธิ (บาท)</th>
+              <th>ผู้ทำรายการ</th>
+            </tr>
+          </thead>
+          <tbody id="cashflowTbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <!-- หน้าต่างบันทึกรายรับ/รายจ่ายอื่นของกิจการ -->
+  <div id="manualTxModal" class="modal-overlay hidden no-print" onclick="if(event.target===this) closeManualTxModal()">
+    <div class="modal-box" onclick="event.stopPropagation()">
+      <h3 style="margin:0 0 12px 0; color:#0f766e;">📝 บันทึกรายรับ / รายจ่ายอื่นของกิจการ</h3>
+
+      <div class="form-group">
+        <label>ประเภทรายการ</label>
+        <select id="mtxType" class="form-control">
+          <option value="OUT">➖ รายจ่ายออก (ซื้อของใช้, ซักรีด, ค่าน้ำ-ไฟ, จ่ายทั่วไป)</option>
+          <option value="IN">➕ รายรับเข้าอื่นๆ (ขายของ, ค่าปรับ, รายรับเบ็ดเตล็ด)</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label>รายละเอียดรายการ *</label>
+        <input type="text" id="mtxNote" class="form-control" placeholder="เช่น ซื้อน้ำดื่มเข้าห้องพัก, ค่าซักผ้า, ค่าไฟ">
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+        <div class="form-group">
+          <label>💵 จำนวนเงินสด (บาท)</label>
+          <input type="number" id="mtxCash" class="form-control" value="0" min="0">
+        </div>
+        <div class="form-group">
+          <label>📱 จำนวนเงินโอน (บาท)</label>
+          <input type="number" id="mtxTransfer" class="form-control" value="0" min="0">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>🕒 วันเวลาที่ทำรายการ</label>
+        <input type="datetime-local" id="mtxTime" class="form-control">
+      </div>
+
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:16px;">
+        <button type="button" class="btn btn-outline" onclick="closeManualTxModal()">ยกเลิก</button>
+        <button type="button" class="btn btn-primary" onclick="saveManualTx()">💾 บันทึกรายการ</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../shared/config.js"></script>
+  <script src="../shared/auth.js"></script>
+  <script src="../shared/sync.js"></script>
+  <script src="../shared/cashflow.js"></script>
+  <script>
+    window.addEventListener('DOMContentLoaded', () => {
+      const user = WG_AUTH.requireAuth([WG_CONFIG.ROLES.STAFF, WG_CONFIG.ROLES.CEO, WG_CONFIG.ROLES.SYSADMIN]);
+      if (!user) return;
+
+      // ยกยอดเก่ามาสร้างเป็นฐานตั้งต้นอัตโนมัติ (รันครั้งเดียว)
+      WG_CASHFLOW.migrateLegacyReservationsOnce();
+
+      const now = new Date();
+      const shifted = new Date(now.getTime() - (7.5 * 60 * 60 * 1000));
+      const todayYMD = `${shifted.getFullYear()}-${String(shifted.getMonth() + 1).padStart(2, '0')}-${String(shifted.getDate()).padStart(2, '0')}`;
+      document.getElementById('finDate').value = todayYMD;
+
+      WG_SYNC.initAutoSync();
+      renderCashflowReport();
+    });
+
+    function renderCashflowReport() {
+      const dateStr = document.getElementById('finDate').value;
+      const shift = document.getElementById('finShift').value;
+      if (!dateStr) return;
+
+      const rep = WG_CASHFLOW.getShiftReport(dateStr, shift);
+
+      const fmtMoney = (n) => {
+        const prefix = n < 0 ? '-' : '';
+        return prefix + Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ฿';
+      };
+
+      const cashEl = document.getElementById('kpiNetCash');
+      cashEl.textContent = fmtMoney(rep.netCash);
+      cashEl.style.color = rep.netCash < 0 ? '#dc2626' : '#16a34a';
+      document.getElementById('kpiCashDetail').textContent = `รับเข้า: +${rep.cashIn.toLocaleString()} ฿ | จ่ายออก/คืนมัดจำ: -${rep.cashOut.toLocaleString()} ฿`;
+
+      const trfEl = document.getElementById('kpiNetTransfer');
+      trfEl.textContent = fmtMoney(rep.netTransfer);
+      trfEl.style.color = rep.netTransfer < 0 ? '#dc2626' : '#2563eb';
+      document.getElementById('kpiTransferDetail').textContent = `โอนเข้า: +${rep.transferIn.toLocaleString()} ฿ | โอนออก/คืนมัดจำ: -${rep.transferOut.toLocaleString()} ฿`;
+
+      const grandEl = document.getElementById('kpiGrandNet');
+      grandEl.textContent = fmtMoney(rep.grandNet);
+      grandEl.style.color = rep.grandNet < 0 ? '#dc2626' : '#0f766e';
+
+      const shiftNames = { all: 'ทั้งวันโรงแรม (07:30 - 07:29 น.)', morning: 'กะเช้า (07:30 - 17:00 น.)', night: 'กะดึก (17:00 - 07:29 น.)' };
+      document.getElementById('kpiShiftLabel').textContent = `${dateStr} • ${shiftNames[shift] || ''}`;
+      document.getElementById('txCountBadge').textContent = `${rep.entries.length} รายการ`;
+
+      const catBadge = (cat) => {
+        if (cat === 'DEPOSIT') return '<span class="badge-cat cat-deposit">รับมัดจำจอง</span>';
+        if (cat === 'ROOM_PAYMENT') return '<span class="badge-cat cat-payment">รับชำระค่าห้อง</span>';
+        if (cat === 'DEPOSIT_REFUND') return '<span class="badge-cat cat-refund">คืนมัดจำ (-)</span>';
+        if (cat === 'EXPENSE') return '<span class="badge-cat cat-expense">รายจ่ายกิจการ (-)</span>';
+        return '<span class="badge-cat cat-payment">รายรับอื่น (+)</span>';
+      };
+
+      const tbody = document.getElementById('cashflowTbody');
+      if (rep.entries.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:24px; color:#64748b;">ไม่มีรายการรับ-จ่ายเงินในช่วงเวลาที่เลือก</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = rep.entries.map(item => {
+        const dt = new Date(item.timestamp);
+        const timeTxt = dt.toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit', year: '2-digit' }) + ' ' +
+                        dt.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น.';
+        const c = Number(item.cash_amount || 0);
+        const t = Number(item.transfer_amount || 0);
+        const net = Number(item.net_amount || 0);
+
+        const formatCell = (val, posColor) => {
+          if (val === 0) return '<span style="color:#94a3b8;">-</span>';
+          if (val < 0) return `<span style="color:#dc2626; font-weight:700;">-${Math.abs(val).toLocaleString()} ฿</span>`;
+          return `<span style="color:${posColor}; font-weight:600;">+${val.toLocaleString()} ฿</span>`;
+        };
+
+        return `
+          <tr>
+            <td style="white-space:nowrap;">${timeTxt}</td>
+            <td>${catBadge(item.category)}</td>
+            <td><strong>${item.room_names || '-'}</strong></td>
+            <td>
+              <div><strong>${item.cust_name || '-'}</strong></div>
+              ${item.note ? `<div style="font-size:12px; color:#64748b;">${item.note}</div>` : ''}
+            </td>
+            <td style="text-align:right;">${formatCell(c, '#15803d')}</td>
+            <td style="text-align:right;">${formatCell(t, '#1d4ed8')}</td>
+            <td style="text-align:right;">${formatCell(net, '#0f766e')}</td>
+            <td style="font-size:12.5px;">${item.staff_name || '-'}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function openManualTxModal() {
+      document.getElementById('mtxNote').value = '';
+      document.getElementById('mtxCash').value = '0';
+      document.getElementById('mtxTransfer').value = '0';
+      const now = new Date();
+      document.getElementById('mtxTime').value = new Date(now.getTime() - (now.getTimezoneOffset() * 60000)).toISOString().slice(0, 16);
+      document.getElementById('manualTxModal').classList.remove('hidden');
+    }
+
+    function closeManualTxModal() {
+      document.getElementById('manualTxModal').classList.add('hidden');
+    }
+
+    function saveManualTx() {
+      const type = document.getElementById('mtxType').value;
+      const note = document.getElementById('mtxNote').value.trim();
+      const cash = Math.max(0, Number(document.getElementById('mtxCash').value) || 0);
+      const transfer = Math.max(0, Number(document.getElementById('mtxTransfer').value) || 0);
+      const timeVal = document.getElementById('mtxTime').value;
+
+      if (!note) return alert('กรุณาระบุรายละเอียดรายการครับ');
+      if (cash === 0 && transfer === 0) return alert('กรุณาระบุจำนวนเงินสดหรือเงินโอนมากกว่า 0 บาท');
+
+      const isoTime = timeVal ? new Date(timeVal).toISOString() : new Date().toISOString();
+      if (type === 'OUT') {
+        WG_CASHFLOW.recordExpense({
+          category: 'EXPENSE',
+          cust_name: 'รายจ่ายกิจการ',
+          cash_out: cash,
+          transfer_out: transfer,
+          paid_at: isoTime,
+          note: note
+        });
+      } else {
+        WG_CASHFLOW.recordIncome({
+          category: 'OTHER_INCOME',
+          cust_name: 'รายรับเบ็ดเตล็ด',
+          cash_in: cash,
+          transfer_in: transfer,
+          paid_at: isoTime,
+          note: note
+        });
+      }
+
+      closeManualTxModal();
+      renderCashflowReport();
+    }
+  </script>
+</body>
+</html>

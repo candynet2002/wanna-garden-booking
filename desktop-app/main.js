@@ -434,7 +434,23 @@ ipcMain.handle('sql-delete-customer', async (event, folderPath, cusIdOrName) => 
     }
 });
 
-// 9. สั่งพิมพ์บิลแบบอัตโนมัติ (Silent Print) ออกเครื่องพิมพ์เริ่มต้นของ Windows ทันที
+// 9. สั่งพิมพ์หน้าบิลปัจจุบันแบบไม่ค้าง (รองรับทั้งปุ่มสั่งพิมพ์ปกติและในหน้าต่างย่อย)
+ipcMain.handle('print-current-window', async (event) => {
+    return new Promise((resolve) => {
+        const win = BrowserWindow.fromWebContents(event.sender);
+        if (!win || win.isDestroyed()) return resolve({ status: 'error', message: 'ไม่พบหน้าต่าง' });
+
+        win.webContents.print({
+            silent: false,
+            printBackground: true
+        }, (success, failureReason) => {
+            if (success) resolve({ status: 'success' });
+            else resolve({ status: 'error', message: failureReason || 'ยกเลิกการพิมพ์' });
+        });
+    });
+});
+
+// 10. สั่งพิมพ์บิลจากคิวรอพิมพ์ข้ามเครื่อง (Silent Print) ออกเครื่องพิมพ์เริ่มต้นทันที
 ipcMain.handle('silent-print-bill', async (event, billPayload) => {
     return new Promise((resolve) => {
         const printWin = new BrowserWindow({
@@ -454,29 +470,32 @@ ipcMain.handle('silent-print-bill', async (event, billPayload) => {
         const docType = billPayload.doc_type || 'receipt';
         const billJsonStr = JSON.stringify(billPayload);
 
-        // เตรียมข้อมูลลง localStorage ล่วงหน้าก่อนโหลด billing.html ป้องกันบิลเก่าโผล่แทรก
-        printWin.loadURL('data:text/html;charset=utf-8,<html><body></body></html>').then(async () => {
-            await printWin.webContents.executeJavaScript(`
-                localStorage.removeItem('wg_open_bill_no_direct');
-                localStorage.setItem('wg_remote_print_payload', ${JSON.stringify(billJsonStr)});
-                localStorage.setItem('wg_print_target_booking_id', ${JSON.stringify(targetId)});
-                localStorage.setItem('wg_print_target_doc_type', ${JSON.stringify(docType)});
-            `);
+        // ฝังข้อมูลลง localStorage ทันทีที่ DOM เริ่มพร้อม ก่อนสคริปต์หน้า billing.html จะทำงาน
+        printWin.webContents.once('dom-ready', async () => {
+            try {
+                await printWin.webContents.executeJavaScript(`
+                    localStorage.removeItem('wg_open_bill_no_direct');
+                    localStorage.setItem('wg_remote_print_payload', ${JSON.stringify(billJsonStr)});
+                    localStorage.setItem('wg_print_target_booking_id', ${JSON.stringify(targetId)});
+                    localStorage.setItem('wg_print_target_doc_type', ${JSON.stringify(docType)});
+                `);
+            } catch (e) {}
+        });
 
-            printWin.loadFile(path.join(__dirname, 'billing.html'));
+        printWin.loadFile(path.join(__dirname, 'billing.html'));
 
-            printWin.webContents.once('did-finish-load', () => {
-                setTimeout(() => {
-                    printWin.webContents.print({
-                        silent: true,
-                        printBackground: true
-                    }, (success, failureReason) => {
-                        printWin.close();
-                        if (success) resolve({ status: 'success' });
-                        else resolve({ status: 'error', message: failureReason || 'พิมพ์ไม่สำเร็จ' });
-                    });
-                }, 1200);
-            });
+        printWin.webContents.once('did-finish-load', () => {
+            setTimeout(() => {
+                if (printWin.isDestroyed()) return resolve({ status: 'error' });
+                printWin.webContents.print({
+                    silent: true,
+                    printBackground: true
+                }, (success, failureReason) => {
+                    if (!printWin.isDestroyed()) printWin.close();
+                    if (success) resolve({ status: 'success' });
+                    else resolve({ status: 'error', message: failureReason || 'พิมพ์ไม่สำเร็จ' });
+                });
+            }, 1000);
         });
     });
 });
