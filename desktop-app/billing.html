@@ -10,8 +10,6 @@
     <style>
         body { background: #e5e7eb; padding: 0 16px 16px 16px; margin: 0; font-family: 'Prompt', sans-serif; }
         
-        /* แถบเมนูด้านบนสุดแบบตรึงตายตัว */
-        /* แถบเมนูด้านบนสุดแบบตรึงตายตัว (บังคับเรียงแถวเดียวไม่ตกบรรทัด) */
         .top-fixed-toolbar {
             position: sticky;
             top: 0;
@@ -49,13 +47,13 @@
             padding-right: 8px;
         }
 
-        /* สีปุ่มโหมดเอกสาร: ปกติสีครีม, กดเลือกเป็นสีส้ม */
         .mode-btn {
             background-color: #fefce8 !important;
             color: #854d0e !important;
             border: 1.5px solid #fde047 !important;
             font-weight: 600 !important;
             transition: all 0.2s ease !important;
+            cursor: pointer;
         }
         .mode-btn:hover {
             background-color: #fef9c3 !important;
@@ -121,8 +119,6 @@
         .mode-a5-portrait { width: 148mm; min-height: 205mm; padding: 8mm 7mm; }
         .mode-a4-portrait { width: 210mm; min-height: 290mm; padding: 11mm 12mm; }
 
-
-        /* ขยายความสูงหัวบิล โลโก้ และชื่อที่อยู่องค์กร */
         .bill-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid var(--primary); padding-bottom: 10px; margin-bottom: 10px; }
         .resort-info { display: flex; gap: 12px; align-items: center; }
         .resort-info img { max-height: 62px; max-width: 105px; object-fit: contain; }
@@ -130,7 +126,6 @@
         .bill-title { font-size: 20px; font-weight: 700; color: var(--primary); }
         .cust-box { display: flex; justify-content: space-between; font-size: 13.5px; background: #f9fafb; padding: 7px 11px; border-radius: 6px; margin-bottom: 8px; border: 1px solid #e5e7eb; }
         
-        /* ขยายตัวหนังสือในตาราง แต่คุมความสูงช่องรายการไว้เท่าเดิม */
         .bill-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 8px; table-layout: fixed; }
         .bill-table th, .bill-table td { border: 1px solid #d1d5db; padding: 2px 7px; height: 23px; line-height: 1.2; box-sizing: border-box; }
         .bill-table th { background: #f3f4f6; text-align: left; font-size: 13px; }
@@ -159,7 +154,7 @@
 
         @media print {
             @page {
-                size: A4 portrait !important; /* ยึดความกว้าง 210mm เท่ากับถาดป้อนกระดาษ A5 แนวนอน */
+                size: A4 portrait !important;
                 margin: 0 !important;
             }
             html, body {
@@ -182,14 +177,11 @@
                 min-height: auto !important;
                 box-sizing: border-box !important;
             }
-            /* 1. โหมด A5 แนวนอน (1-6 แถว): พิมพ์ตรงๆ ลงกระดาษ A5 แนวนอนในถาดได้เลย */
             .mode-a5-landscape { 
                 width: 210mm !important; 
                 height: 148mm !important;
                 padding: 6mm 10mm !important; 
             }
-            
-            /* 2. โหมด A5 แนวตั้ง (เกิน 6 แถว): หมุนตะแคง 90 องศา เพื่อพิมพ์ลงกระดาษ A5 แนวนอนในถาดให้ออกมาเป็นแนวตั้ง */
             .mode-a5-portrait { 
                 width: 148mm !important; 
                 height: 210mm !important;
@@ -197,81 +189,44 @@
                 transform: rotate(90deg) translateY(-100%);
                 transform-origin: top left;
             }
-            
-            /* 3. โหมด A4 แนวตั้ง */
             .mode-a4-portrait { 
                 width: 210mm !important; 
                 padding: 8mm 10mm !important; 
             }
-            
             thead { display: table-header-group; }
             tr { page-break-inside: avoid; }
         }
-
-/* สถานะปกติของทุกปุ่ม (ใบจอง, ใบเสร็จ, บิลนอกระบบ) : สีครีม */
-.mode-btn {
-    background-color: #fefce8 !important; /* สีครีมอ่อน */
-    color: #854d0e !important; /* ตัวอักษรสีน้ำตาลทองเข้ม */
-    border: 1.5px solid #fde047 !important; /* ขอบสีเหลืองครีม */
-    font-weight: 600 !important;
-    transition: all 0.2s ease !important;
-    cursor: pointer;
-}
-
-.mode-btn:hover {
-    background-color: #fef9c3 !important;
-    transform: translateY(-2px);
-}
-
-/* สถานะเมื่อกดเลือกและกำลังทำงานในหน้านั้น : สีส้มเด่นชัด */
-.mode-btn.active,
-.mode-btn.active-std,
-.mode-btn.active-voucher,
-.mode-btn.active-custom {
-    background-color: #f97316 !important; /* สีส้มสดใส */
-    color: #ffffff !important; /* ตัวอักษรสีขาว */
-    border-color: #ea580c !important;
-    box-shadow: 0 4px 10px rgba(249, 115, 22, 0.35) !important;
-}
-
     </style>
 </head>
 <body>
 <div class="top-fixed-toolbar no-print">
-  <!-- 1. ใบจอง (WB) -->
   <button type="button" id="btn-mode-voucher" class="mode-btn" onclick="switchBillMode('voucher')">
     📋 ใบจอง (WB-)
   </button>
 
-  <!-- 3. ออกบิลนอกระบบ แก้ไขบิลอิสระ (เอา style สีส้มออก เพื่อให้เป็นสีครีม/ส้มตามระบบ) -->
   <button type="button" id="btn-mode-custom" class="mode-btn" onclick="switchBillMode('custom')">
     📋 ใบเสร็จรับเงิน(WN-)
   </button>
 
-  <!-- เส้นคั่น -->
   <div style="width:1px; height:22px; background:rgba(255,255,255,0.3); margin:0 2px;"></div>
 
-  <!-- 4. ปุ่มบันทึก (เว้นวรรคหน้า style เรียบร้อย) -->
   <button type="button" class="btn btn-primary" onclick="confirmAndPrint(false)" style="background:#10b981; color:#ffffff;">
     💾 บันทึกข้อมูล
   </button>
 
-  <!-- ช่องเลือกขนาดกระดาษ -->
   <select id="paper-orientation" onchange="changePaperMode(this.value)">
     <option value="a5-landscape">🖨️ A5 แนวนอน</option>
     <option value="a5-portrait">📄 A5 แนวตั้ง</option>
     <option value="a4-portrait">📄 A4 แนวตั้ง</option>
   </select>
 
-  <!-- 5. ปุ่มสั่งพิมพ์ -->
-	<button type="button" id="btn-print-doc" onclick="confirmAndPrint(true)" style="background:#10b981; color:#ffffff;">
+  <button type="button" id="btn-print-doc" onclick="confirmAndPrint(true)" style="background:#10b981; color:#ffffff;">
     🖨️ สั่งพิมพ์
-	</button>
-	<button type="button" id="btn-remote-print" onclick="sendBillToMainPrinter()" style="background:#0284c7; color:#ffffff;">
-	📡 ส่งพิมพ์ไปเครื่องหลัก
-	</button>
+  </button>
+  <button type="button" id="btn-remote-print" onclick="sendBillToMainPrinter()" style="background:#0284c7; color:#ffffff;">
+    📡 ส่งพิมพ์ไปเครื่องหลัก
+  </button>
 
-  <!-- ปุ่มปิดหน้าต่าง -->
   <button type="button" onclick="window.close()" style="background:#4b5563; color:#ffffff;">
     ❌ ปิด
   </button>
@@ -280,7 +235,6 @@
 <div class="no-print-panel">
     <div class="toolbar-top">
         <div>
-            
             <div id="lock-status-text" style="font-size:12px; color:#4b5563; margin-top:6px;"></div>
             <div id="sql-status-badge" style="font-size:11px; color:#047857; margin-top:2px;">🗄️ กำลังเชื่อมต่อฐานข้อมูล SQLite...</div>
         </div>
@@ -290,13 +244,6 @@
         <button type="button" class="btn btn-primary" style="padding:5px 12px; font-size:12px; background:#b45309; border-color:#b45309;" onclick="createNewBlankCustomBill()">
             ➕ เปิดบิลเปล่าใบใหม่
         </button>
-        <button type="button" class="btn btn-outline" style="padding:5px 10px; font-size:12px; background:#fff; border-color:#d97706; color:#92400e;" onclick="document.getElementById('inp-import-csv').click()">
-            📥 นำเข้าลูกค้าเก่า (CSV)
-        </button>
-        <button type="button" class="btn btn-outline" style="padding:5px 10px; font-size:12px; background:#ecfdf5; border-color:#059669; color:#065f46; font-weight:600;" onclick="exportCustomersToCSV()">
-            📤 ส่งออกระเบียนลูกค้า (CSV)
-        </button>
-        <input type="file" id="inp-import-csv" accept=".csv,.txt" class="hidden" onchange="handleImportOldCustomersCSV(this)">
         <div style="flex:1; min-width:220px;">
             <select id="select-custom-history" style="width:100%; padding:5px 8px; border-radius:6px; border:1px solid #d97706; font-size:12px;" onchange="loadExistingCustomBillFromSQL(this.value)">
                 <option value="">-- หรือเลือกประวัติบิลแยกจาก SQLite เพื่อพิมพ์ซ้ำ --</option>
@@ -305,7 +252,6 @@
     </div>
 
     <div class="editor-grid" style="grid-template-columns: repeat(6, 1fr); gap: 10px;">
-        <!-- แถวที่ 1: ชื่อลูกค้า | เบอร์โทร | วันที่ออกเอกสาร -->
         <div class="editor-group autocomplete-wrap" style="grid-column: span 2;">
             <label>ชื่อลูกค้า / บริษัท <span id="selected-cus-id-tag" style="color:#059669;"></span></label>
             <input type="text" id="inp-cust-name" placeholder="พิมพ์ชื่อหรือเบอร์โทรเพื่อค้นหาจาก SQL..." oninput="onCustNameInput(this.value)" onfocus="onCustNameInput(this.value)" autocomplete="off">
@@ -320,7 +266,6 @@
             <input type="date" id="inp-issue-date" onchange="syncInputsToPreview()">
         </div>
 
-        <!-- แถวที่ 2: ที่อยู่ลูกค้า (ชิดหน้า) | เลขประจำตัวผู้เสียภาษี (ด้านขวา) -->
         <div class="editor-group" style="grid-column: span 4;">
             <label>ที่อยู่ลูกค้า / บริษัท</label>
             <input type="text" id="inp-cust-address" placeholder="ระบุที่อยู่สำหรับออกเอกสาร" oninput="syncInputsToPreview()">
@@ -365,7 +310,6 @@
         </table>
     </div>
 
-    <!-- แถวล่างสุดใต้ตารางรายการ: ซ้าย = ช่องหมายเหตุยาวเต็มพื้นที่ (ไม่มีป้ายชื่อด้านบน) | ขวา = ส่วนลดรวมท้ายบิล (เว้นระยะห่างชัดเจน) -->
     <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:28px; margin-top:12px; flex-wrap:wrap;">
         <div class="editor-group" style="flex: 1; min-width: 280px;">
             <input type="text" id="inp-extra-remark" placeholder="ระบุทะเบียนรถ หรือข้อความเพิ่มเติมในช่องหมายเหตุ" oninput="syncInputsToPreview()" style="height: 36px;">
@@ -377,10 +321,8 @@
     </div>
 </div>
 
-
 <div id="paper-canvas" class="paper-sheet mode-a5-landscape">
-
-<div class="bill-header" style="display:block; border-bottom: 2px solid var(--primary); padding-bottom: 8px; margin-bottom: 8px;">
+    <div class="bill-header" style="display:block; border-bottom: 2px solid var(--primary); padding-bottom: 8px; margin-bottom: 8px;">
         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
             <div class="resort-info" style="flex: 1;">
                 <img id="doc-logo" src="" alt="Logo" class="hidden" style="max-height: 54px; max-width: 90px;">
@@ -396,7 +338,7 @@
             </div>
         </div>
         <div id="doc-contact" style="font-size:12.5px; color:#1f2937; margin-top:4px; padding-top:4px; border-top:1px dashed #e5e7eb; width:100%;"></div>
-</div>
+    </div>
 
     <div class="cust-box">
         <div style="width:100%; line-height:1.5;">
@@ -422,10 +364,7 @@
             <tr id="doc-subtotal-row" class="hidden">
                 <td colspan="3" rowspan="1" id="doc-thai-text-cell" style="text-align:center; vertical-align:middle; font-weight:600; font-size:13.5px; background:#f9fafb; color:#1f2937; padding: 4px 8px;">
                     <span id="doc-net-total-text">(ศูนย์บาทถ้วน)</span>
-					
-                    <!-- กล่องยอดค้างชำระ + กรอบ QR Code สีฟ้ากรุงไทย -->
                     <div id="voucher-qr-box" class="hidden" style="display:none; align-items:center; justify-content:center; gap:12px; text-align:left;">
-                        <!-- กรอบ QR Code ที่มีแถบสีฟ้าด้านบนและเส้นกรอบสีฟ้าล้อมรอบ -->
                         <div style="border: 1.5px solid #009fe3; border-radius: 6px; overflow: hidden; background: #ffffff; width: 76px; flex-shrink: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact;">
                             <div id="doc-qr-bank-header" style="background: #009fe3; color: #ffffff; font-size: 9.5px; font-weight: 700; text-align: center; padding: 2px 3px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                 กรุงไทย (KTB)
@@ -434,8 +373,6 @@
                                 <img id="doc-qr-img" src="" alt="QR Code" style="width: 64px; height: 64px; object-fit: contain; display: block; margin: 0 auto;">
                             </div>
                         </div>
-
-                        <!-- รายละเอียดยอดค้างชำระและชื่อบัญชีด้านข้าง -->
                         <div style="line-height: 1.35;">
                             <div style="font-size: 11px; font-weight: 700; color: #0077b6;">สแกนชำระยอดค้างสุทธิ</div>
                             <div id="doc-qr-balance-text" style="font-size: 14.5px; font-weight: 800; color: #b91c1c;">0.00 บาท</div>
@@ -483,7 +420,6 @@
         </div>
     </div>
 </div>
-
 <script src="../shared/config.js"></script>
 <script src="../shared/auth.js"></script>
 <script src="../shared/sync.js"></script>
@@ -495,7 +431,7 @@
 
     const targetBookingId = localStorage.getItem('wg_print_target_booking_id');
     const targetDocType = localStorage.getItem('wg_print_target_doc_type') || 'receipt';
-	let stdReservation = targetBookingId ? (allReservations.find(r => r.booking_id === targetBookingId) || null) : null;
+    let stdReservation = targetBookingId ? (allReservations.find(r => r.booking_id === targetBookingId) || null) : null;
 
     let currentMode = 'standard';
     let activeCustomBill = null;
@@ -615,8 +551,8 @@
 
         await refreshCustomHistoryFromSQL();
 
-        const directBillNo = localStorage.getItem('wg_open_bill_no_direct');
         const remotePayloadRaw = localStorage.getItem('wg_remote_print_payload');
+        const directBillNo = localStorage.getItem('wg_open_bill_no_direct');
 
         if (remotePayloadRaw) {
             loadRemotePrintPayload();
@@ -629,7 +565,6 @@
         } else {
             switchBillMode('custom');
         }
-
 
         if (navigator.onLine && WG_CONFIG.GOOGLE_SCRIPT_URL) {
             try {
@@ -785,7 +720,6 @@
 
             if (skipAutoBuild) return;
 
-            // ดึงข้อมูลห้องพัก จำนวนคืน และส่วนลดล่าสุดจากการจองเสมอ ไม่ว่าจะกดปุ่มมาจากหน้าไหน
             if (stdReservation) {
                 const nights = Number(stdReservation.nights) || 1;
                 const rooms = stdReservation.rooms || [];
@@ -869,7 +803,6 @@
 
     async function loadExistingCustomBillFromSQL(billNo) {
         if (!billNo) return;
-        // 1. ค้นหาจากสำเนาฉบับเต็มในเครื่อง (wg_archived_receipts) ก่อน เพื่อให้ได้รายการครบและไม่โดนหารเฉลี่ย
         const archive = JSON.parse(localStorage.getItem('wg_archived_receipts') || '[]');
         const found = archive.find(b => b.locked_bill_no === billNo);
         if (found) {
@@ -879,7 +812,6 @@
             return;
         }
 
-        // 2. ค้นหาจาก SQLite
         if (window.desktopAPI && window.desktopAPI.sqlGetBillByNo) {
             const res = await window.desktopAPI.sqlGetBillByNo(backupFolder, billNo);
             if (res.status === 'success' && res.header) {
@@ -911,7 +843,6 @@
             }
         }
 
-        // 3. สำรอง: ดึงจากรายการจองที่ผูกกับเลขบิลนี้
         const matchedRes = stdReservation || allReservations.find(r => r.locked_bill_no === billNo);
         if (matchedRes) {
             stdReservation = matchedRes;
@@ -920,6 +851,7 @@
     }
 
     function loadCustomBillObjectToForm(bill) {
+        if (!bill) return;
         document.getElementById('inp-cust-name').value = bill.cust_name || '';
         document.getElementById('inp-cust-phone').value = bill.cust_phone || '';
         document.getElementById('inp-cust-address').value = bill.cust_address || '';
@@ -963,7 +895,7 @@
         activeCustomBill.check_in = cIn;
         activeCustomBill.check_out = cOut;
         activeCustomBill.nights = diff;
-        activeCustomBill.items.forEach(it => it.nights = diff);
+        (activeCustomBill.items || []).forEach(it => it.nights = diff);
 
         renderCustomEditTable();
         syncInputsToPreview();
@@ -997,7 +929,7 @@
 
     function renderCustomEditTable() {
         const tbody = document.getElementById('custom-edit-tbody');
-        if (!activeCustomBill || activeCustomBill.items.length === 0) {
+        if (!activeCustomBill || !activeCustomBill.items || activeCustomBill.items.length === 0) {
             tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#888;">ยังไม่มีรายการ กรุณากด "+ เพิ่มรายการลงบิล" ด้านบน</td></tr>';
             return;
         }
@@ -1128,7 +1060,7 @@
             nightsCount = activeCustomBill.nights || 1;
             billDiscount = Number(activeCustomBill.discount) || 0;
 
-            activeCustomBill.items.forEach(it => {
+            (activeCustomBill.items || []).forEach(it => {
                 const lineTotal = it.nights * it.unit_price;
                 rawGrandTotal += lineTotal;
                 rows.push(`
@@ -1351,7 +1283,7 @@
             WG_SYNC.saveAndQueue('SYNC_FULL_DATA', { reservations: allReservations }, log);
 
         } else if (currentMode === 'custom' && activeCustomBill) {
-            if (activeCustomBill.items.length === 0) {
+            if (!activeCustomBill.items || activeCustomBill.items.length === 0) {
                 return alert('กรุณาเพิ่มรายการห้องพักหรือบริการอย่างน้อย 1 รายการก่อนสั่งพิมพ์ครับ');
             }
 
@@ -1494,7 +1426,7 @@
             });
             const data = await res.json();
             if (data && data.status === 'success') {
-                alert(`✅ ส่งคำสั่งพิมพ์เลขที่ ${docNo} ไปยังเครื่องหลักเรียบร้อยแล้ว!\n(ระบบจะพิมพ์ออกเครื่องพิมพ์อัตโนมัติทันทีที่เครื่องหลักออนไลน์)`);
+                alert(`✅ ส่งคำสั่งพิมพ์เลขที่ ${docNo} ไปเข้าคิวที่เครื่องหลักเรียบร้อยแล้ว!\n(ระบบจะขึ้นแจ้งเตือนบนเครื่องหลักเพื่อรอผู้ดูแลกดเริ่มพิมพ์)`);
             } else {
                 throw new Error(data?.message || 'ส่งคิวไม่สำเร็จ');
             }
@@ -1509,6 +1441,8 @@
     function loadRemotePrintPayload() {
         const raw = localStorage.getItem('wg_remote_print_payload');
         if (!raw) return;
+        localStorage.removeItem('wg_remote_print_payload');
+
         try {
             const job = JSON.parse(raw);
             const bData = job.bill_data || {};
@@ -1525,8 +1459,9 @@
                 activeCustomBill = bData.custom_bill;
                 switchBillMode('custom', true);
                 loadCustomBillObjectToForm(activeCustomBill);
+            } else {
+                switchBillMode('custom');
             }
-
 
             document.getElementById('inp-cust-name').value = bData.cust_name || '';
             document.getElementById('inp-cust-phone').value = bData.cust_phone || '';
@@ -1537,9 +1472,9 @@
             if (bData.doc_no) document.getElementById('doc-bill-no').textContent = bData.doc_no;
 
             syncInputsToPreview();
-            localStorage.removeItem('wg_remote_print_payload');
         } catch (e) {
             console.error('Remote payload parse error:', e);
+            switchBillMode('custom');
         }
     }
 </script>
