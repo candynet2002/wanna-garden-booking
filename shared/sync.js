@@ -1,5 +1,5 @@
 // wannaApp/shared/sync.js
-// ระบบซิงค์ฐานข้อมูล 2 ทาง: บันทึกลงไฟล์ในเครื่อง (Desktop) + อัปเดตกับ Google Drive อัตโนมัติ (ป้องกันการยิงซ้ำ 100%)
+// ระบบซิงค์ฐานข้อมูล 2 ทาง + ระบบจัดการคิวรอพิมพ์ข้ามเครื่องส่วนกลาง (Manual Print Queue)
 
 const WG_SYNC = {
     QUEUE_KEY: 'wg_offline_sync_queue',
@@ -7,7 +7,7 @@ const WG_SYNC = {
     isPulling: false,
     syncTimerId: null,
 
-    // 1. บันทึกลงไฟล์ฐานข้อมูลในเครื่องทันที + เข้าคิวส่งขึ้น Google Drive (ยุบรวมคิวซ้ำอัตโนมัติ)
+    // 1. บันทึกลงไฟล์ฐานข้อมูลในเครื่องทันที + เข้าคิวส่งขึ้น Google Drive
     saveAndQueue: function(actionName, payload, actionLog) {
         this.writeBackupToDisk();
 
@@ -57,9 +57,9 @@ const WG_SYNC = {
         }
     },
 
-    // 3. ขาขึ้น: ส่งข้อมูลที่ค้างอยู่ในคิวขึ้น Google Drive (ล็อกไม่ให้ส่งซ้อนกัน)
+    // 3. ขาขึ้น: ส่งข้อมูลที่ค้างอยู่ในคิวขึ้น Google Drive
     processQueue: async function() {
-        if (this.isProcessing) return; // ล็อกไม่ให้ยิงซ้ำระหว่างกำลังส่ง
+        if (this.isProcessing) return;
 
         if (!navigator.onLine) {
             this.updateSyncBadge('offline');
@@ -101,13 +101,13 @@ const WG_SYNC = {
             localStorage.setItem(this.QUEUE_KEY, JSON.stringify(remainingQueue));
             this.updateSyncBadge(remainingQueue.length === 0 ? 'synced' : 'pending');
         } finally {
-            this.isProcessing = false; // ปลดล็อกเมื่อทำงานเสร็จ
+            this.isProcessing = false;
         }
     },
 
     // 4. ขาลง: ดึงรายการจองออนไลน์ใหม่จาก Google Drive ลงมาเก็บในเครื่องอัตโนมัติ
     pullUpdatesFromDrive: async function() {
-        if (this.isPulling || this.isProcessing) return; // ล็อกไม่ให้ดึงซ้อน
+        if (this.isPulling || this.isProcessing) return;
         if (!navigator.onLine || this.getQueue().length > 0) return;
         if (!WG_CONFIG.GOOGLE_SCRIPT_URL || WG_CONFIG.GOOGLE_SCRIPT_URL.includes('วางลิงก์')) return;
 
@@ -163,18 +163,288 @@ const WG_SYNC = {
     initAutoSync: function() {
         if (this.syncTimerId) clearInterval(this.syncTimerId);
 
-        window.addEventListener('online', () => this.processQueue());
+        window.addEventListener('online', () => {
+            this.processQueue();
+            WG_PRINT_QUEUE.fetchQueue();
+        });
         window.addEventListener('offline', () => this.updateSyncBadge('offline'));
 
-        // บังคับเว้นระยะซิงก์อัตโนมัติทุก 20 วินาที (ขั้นต่ำ 10 วินาที ป้องกันการยิงรัว 100%)
         const intervalMs = Math.max(10000, Number(WG_CONFIG.SYNC_INTERVAL_MS) || 20000);
 
         this.syncTimerId = setInterval(() => {
             this.processQueue();
             this.pullUpdatesFromDrive();
+            WG_PRINT_QUEUE.fetchQueue();
         }, intervalMs);
 
         this.processQueue();
         this.pullUpdatesFromDrive();
+        WG_PRINT_QUEUE.fetchQueue();
     }
 };
+
+// ================= ระบบจัดการคิวรอพิมพ์ข้ามเครื่อง (เครื่องหลักรอและกดพิมพ์เองเมื่อพร้อม) =================
+const WG_PRINT_QUEUE = {
+    jobs: [],
+    isFetching: false,
+    isPrinting: false,
+
+    // ตรวจสอบว่าเครื่องนี้ถูกติ๊กตั้งค่าเป็น "เครื่องหลักรับคิวพิมพ์" หรือไม่
+    isMainHost: function() {
+        let saved = localStorage.getItem('wg_is_main_print_host');
+        if (saved === null) {
+            saved = window.desktopAPI ? 'true' : 'false';
+            localStorage.setItem('wg_is_main_print_host', saved);
+        }
+        return saved === 'true';
+    },
+
+    // ดึงรายการค้างพิมพ์ (PENDING) จาก Cloud มาอัปเดตปุ่มบนแถบบนสุด (เฉพาะเครื่องหลัก)
+    fetchQueue: async function() {
+        if (!this.isMainHost()) {
+            this.updateTopButtonUI();
+            return;
+        }
+        if (this.isFetching || !navigator.onLine || !WG_CONFIG.GOOGLE_SCRIPT_URL) return;
+        this.isFetching = true;
+        try {
+            const res = await fetch(WG_CONFIG.GOOGLE_SCRIPT_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({ action: 'FETCH_PRINT_QUEUE' })
+            });
+            const data = await res.json();
+            if (data && data.status === 'success') {
+                this.jobs = Array.isArray(data.jobs) ? data.jobs : [];
+                this.updateTopButtonUI();
+                this.renderModalTable();
+            }
+        } catch (e) {
+            console.log('Fetch print queue skipped');
+        } finally {
+            this.isFetching = false;
+        }
+    },
+
+    // อัปเดตปุ่มบนแถบบนสุด (#wg-top-pq-btn) และป้ายในหน้า work-hub
+    updateTopButtonUI: function() {
+        const topBtn = document.getElementById('wg-top-pq-btn');
+        const isHost = this.isMainHost();
+        const count = this.jobs.length;
+
+        if (topBtn) {
+            if (!isHost) {
+                topBtn.style.display = 'none';
+            } else {
+                topBtn.style.display = 'inline-flex';
+                if (count > 0) {
+                    topBtn.className = 'wg-pq-btn-active';
+                    topBtn.innerHTML = `🖨️ คิวรอพิมพ์ (${count} ใบ) — คลิกเริ่มพิมพ์`;
+                } else {
+                    topBtn.className = 'wg-pq-btn-idle';
+                    topBtn.innerHTML = `🖨️ คิวรอพิมพ์: 0 ใบ`;
+                }
+            }
+        }
+        const hubCountEl = document.getElementById('pqCountText');
+        if (hubCountEl) {
+            hubCountEl.textContent = isHost ? `${count} รายการรอพิมพ์` : 'ปิดรับคิว (ไม่ใช่เครื่องหลัก)';
+        }
+    },
+
+    // สร้างหน้าต่างจัดการคิวพิมพ์ (Modal) อัตโนมัติในทุกหน้า
+    ensureModalDOM: function() {
+        if (document.getElementById('wg-pq-modal-overlay')) return;
+        const overlay = document.createElement('div');
+        overlay.id = 'wg-pq-modal-overlay';
+        overlay.className = 'no-print';
+        overlay.style.cssText = 'display:none; position:fixed; inset:0; background:rgba(15,23,42,0.65); z-index:10005; align-items:center; justify-content:center; padding:16px; font-family:"Prompt",sans-serif; backdrop-filter:blur(2px);';
+        overlay.onclick = (e) => { if (e.target === overlay) this.closeModal(); };
+
+        overlay.innerHTML = `
+            <div style="background:#ffffff; width:100%; max-width:740px; max-height:88vh; border-radius:16px; overflow:hidden; display:flex; flex-direction:column; box-shadow:0 20px 45px rgba(0,0,0,0.3); border:1px solid #cbd5e1;">
+                <div style="background:linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%); color:#ffffff; padding:14px 20px; display:flex; justify-content:space-between; align-items:center;">
+                    <div>
+                        <div style="font-size:17px; font-weight:700;">🖨️ คิวรอพิมพ์เอกสารจากเครื่องพนักงาน</div>
+                        <div style="font-size:12px; color:#bfdbfe;">กรุณาตรวจสอบกระดาษ A5 ในเครื่องพิมพ์ให้พร้อมก่อนกดปุ่มเริ่มพิมพ์</div>
+                    </div>
+                    <button type="button" onclick="WG_PRINT_QUEUE.closeModal()" style="background:rgba(255,255,255,0.18); color:#fff; border:none; border-radius:8px; padding:6px 12px; cursor:pointer; font-size:14px; font-weight:600;">✕ ปิด</button>
+                </div>
+
+                <div style="padding:12px 18px; background:#f8fafc; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                    <span id="wg-pq-modal-summary" style="font-size:13.5px; font-weight:600; color:#1e293b;">กำลังโหลดรายการ...</span>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button type="button" onclick="WG_PRINT_QUEUE.fetchQueue()" style="background:#ffffff; border:1px solid #cbd5e1; color:#334155; padding:6px 12px; border-radius:8px; font-size:13px; cursor:pointer; font-weight:500;">🔄 รีเฟรชคิว</button>
+                        <button type="button" id="wg-pq-btn-print-all" onclick="WG_PRINT_QUEUE.printAllJobs()" style="background:#16a34a; border:none; color:#ffffff; padding:7px 16px; border-radius:8px; font-size:13.5px; cursor:pointer; font-weight:700; box-shadow:0 2px 6px rgba(22,163,74,0.3);">🖨️ เริ่มพิมพ์ทั้งหมดทันที</button>
+                    </div>
+                </div>
+
+                <div style="flex:1; overflow-y:auto; padding:14px 18px;">
+                    <table style="width:100%; border-collapse:collapse; font-size:13px;">
+                        <thead>
+                            <tr style="background:#f1f5f9; color:#334155; border-bottom:2px solid #cbd5e1;">
+                                <th style="padding:8px 10px; text-align:left;">เลขที่บิล / ประเภท</th>
+                                <th style="padding:8px 10px; text-align:left;">ชื่อลูกค้า</th>
+                                <th style="padding:8px 10px; text-align:right;">ยอดสุทธิ</th>
+                                <th style="padding:8px 10px; text-align:left;">ผู้สั่งพิมพ์ / เวลา</th>
+                                <th style="padding:8px 10px; text-align:center;">สั่งพิมพ์ / ลบ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="wg-pq-modal-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(overlay);
+    },
+
+    openModal: async function() {
+        this.ensureModalDOM();
+        const overlay = document.getElementById('wg-pq-modal-overlay');
+        overlay.style.display = 'flex';
+        this.renderModalTable();
+        await this.fetchQueue();
+    },
+
+    closeModal: function() {
+        const overlay = document.getElementById('wg-pq-modal-overlay');
+        if (overlay) overlay.style.display = 'none';
+    },
+
+    renderModalTable: function() {
+        const tbody = document.getElementById('wg-pq-modal-tbody');
+        const summary = document.getElementById('wg-pq-modal-summary');
+        const btnAll = document.getElementById('wg-pq-btn-print-all');
+        if (!tbody) return;
+
+        const count = this.jobs.length;
+        if (summary) {
+            summary.innerHTML = count > 0
+                ? `พบเอกสารรอพิมพ์ <span style="color:#dc2626; font-size:15px;">${count} รายการ</span>`
+                : `✅ ไม่มีเอกสารค้างพิมพ์ในขณะนี้`;
+        }
+        if (btnAll) {
+            btnAll.disabled = (count === 0 || this.isPrinting);
+            btnAll.style.opacity = (count === 0 || this.isPrinting) ? '0.5' : '1';
+        }
+
+        if (count === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:28px; color:#64748b;">ไม่มีรายการค้างพิมพ์ (เมื่อเครื่องพนักงานกด "ส่งพิมพ์ไปเครื่องหลัก" รายการจะมาปรากฏที่นี่)</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = this.jobs.map(job => {
+            const typeLabel = job.doc_type === 'voucher' ? '📋 ใบจอง' : '🧾 ใบเสร็จ';
+            const timeStr = job.sent_at
+                ? new Date(job.sent_at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น.'
+                : '-';
+            return `
+                <tr style="border-bottom:1px solid #e2e8f0;">
+                    <td style="padding:10px;">
+                        <strong style="color:#0f766e; font-size:14px;">${job.bill_no || '-'}</strong>
+                        <div style="font-size:11.5px; color:#64748b;">${typeLabel} (${job.paper_mode || 'a5-landscape'})</div>
+                    </td>
+                    <td style="padding:10px; font-weight:500;">${job.cust_name || 'ลูกค้าทั่วไป'}</td>
+                    <td style="padding:10px; text-align:right; font-weight:700; color:#1e293b;">${Number(job.net_total || 0).toLocaleString()} ฿</td>
+                    <td style="padding:10px; font-size:12px; color:#475569;">
+                        <div>${job.sent_by || 'พนักงาน'}</div>
+                        <div style="color:#94a3b8;">เวลา ${timeStr}</div>
+                    </td>
+                    <td style="padding:10px; text-align:center; white-space:nowrap;">
+                        <button type="button" onclick="WG_PRINT_QUEUE.printSingleJob('${job.job_id}')" style="background:#0284c7; color:#fff; border:none; border-radius:6px; padding:5px 10px; font-size:12px; font-weight:600; cursor:pointer; margin-right:4px;">🖨️ พิมพ์</button>
+                        <button type="button" onclick="WG_PRINT_QUEUE.dismissJob('${job.job_id}')" style="background:#fee2e2; color:#dc2626; border:1px solid #fecaca; border-radius:6px; padding:5px 8px; font-size:12px; cursor:pointer;" title="ลบรายการนี้ออกจากคิวโดยไม่พิมพ์">🗑️</button>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    },
+
+    executePrintJob: async function(job) {
+        if (window.desktopAPI && window.desktopAPI.silentPrintBill) {
+            const res = await window.desktopAPI.silentPrintBill(job);
+            return res && res.status === 'success';
+        } else {
+            localStorage.setItem('wg_remote_print_payload', JSON.stringify(job));
+            if (job.bill_data && job.bill_data.std_reservation) {
+                localStorage.setItem('wg_print_target_booking_id', job.bill_data.std_reservation.booking_id || '');
+            }
+            localStorage.setItem('wg_print_target_doc_type', job.doc_type || 'receipt');
+            window.open('billing.html', '_blank');
+            return true;
+        }
+    },
+
+    markJobsDoneOnServer: async function(jobIds) {
+        if (!jobIds || jobIds.length === 0) return;
+        await fetch(WG_CONFIG.GOOGLE_SCRIPT_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+                action: 'MARK_PRINT_JOB_DONE',
+                payload: { job_ids: jobIds }
+            })
+        });
+        this.jobs = this.jobs.filter(j => !jobIds.includes(j.job_id));
+        this.updateTopButtonUI();
+        this.renderModalTable();
+    },
+
+    printSingleJob: async function(jobId) {
+        if (this.isPrinting) return;
+        const job = this.jobs.find(j => j.job_id === jobId);
+        if (!job) return;
+
+        this.isPrinting = true;
+        this.renderModalTable();
+        try {
+            const ok = await this.executePrintJob(job);
+            if (ok) {
+                await this.markJobsDoneOnServer([jobId]);
+            } else {
+                alert('⚠️ เครื่องพิมพ์ไม่สามารถพิมพ์เอกสารได้ กรุณาตรวจสอบการเชื่อมต่อเครื่องพิมพ์และกระดาษ');
+            }
+        } finally {
+            this.isPrinting = false;
+            this.renderModalTable();
+        }
+    },
+
+    printAllJobs: async function() {
+        if (this.isPrinting || this.jobs.length === 0) return;
+        this.isPrinting = true;
+        this.renderModalTable();
+
+        const completedIds = [];
+        try {
+            for (const job of [...this.jobs]) {
+                const ok = await this.executePrintJob(job);
+                if (ok) {
+                    completedIds.push(job.job_id);
+                } else {
+                    alert(`⚠️ หยุดพิมพ์ชั่วคราว เนื่องจากเอกสารเลขที่ ${job.bill_no} พิมพ์ไม่สำเร็จ`);
+                    break;
+                }
+            }
+            if (completedIds.length > 0) {
+                await this.markJobsDoneOnServer(completedIds);
+            }
+        } finally {
+            this.isPrinting = false;
+            this.renderModalTable();
+        }
+    },
+
+    dismissJob: async function(jobId) {
+        const job = this.jobs.find(j => j.job_id === jobId);
+        if (!job) return;
+        if (!confirm(`ต้องการลบเอกสารเลขที่ ${job.bill_no} ออกจากคิวรอพิมพ์ (โดยไม่สั่งพิมพ์) ใช่หรือไม่?`)) return;
+        await this.markJobsDoneOnServer([jobId]);
+    }
+};
+
+window.addEventListener('DOMContentLoaded', () => {
+    setTimeout(() => {
+        WG_PRINT_QUEUE.updateTopButtonUI();
+        WG_PRINT_QUEUE.fetchQueue();
+    }, 1500);
+});

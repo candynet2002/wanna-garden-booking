@@ -87,20 +87,68 @@ const WG_CONFIG = {
     }
 };
 
-// ================= ระบบแสดงเวอร์ชันบนสุด & ตรวจสอบอัปเดตอัตโนมัติ =================
+// ================= ระบบแสดงเวอร์ชันบนสุด & ปุ่มคิวรอพิมพ์ข้ามเครื่อง =================
 async function checkAppVersionAndBanner() {
     if (document.getElementById('wg-version-bar')) return;
     const currentVer = WG_CONFIG.APP_VERSION || 'V2.0.0.1';
 
+    // เพิ่ม CSS แอนิเมชันไฟกระพริบแจ้งเตือนคิวพิมพ์
+    if (!document.getElementById('wg-pq-blink-style')) {
+        const styleEl = document.createElement('style');
+        styleEl.id = 'wg-pq-blink-style';
+        styleEl.textContent = `
+            @keyframes wgPqBlink {
+                0%, 100% { background-color: #dc2626; color: #ffffff; box-shadow: 0 0 8px rgba(239, 68, 68, 0.9); transform: scale(1.03); }
+                50% { background-color: #f97316; color: #ffffff; box-shadow: 0 0 2px rgba(249, 115, 22, 0.4); transform: scale(1); }
+            }
+            .wg-pq-btn-idle {
+                background: rgba(255, 255, 255, 0.12);
+                color: #cbd5e1;
+                border: 1px solid rgba(255, 255, 255, 0.2);
+                padding: 2px 10px;
+                border-radius: 999px;
+                font-size: 11.5px;
+                font-weight: 500;
+                cursor: pointer;
+                font-family: "Prompt", sans-serif;
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                transition: all 0.2s;
+            }
+            .wg-pq-btn-idle:hover {
+                background: rgba(255, 255, 255, 0.22);
+                color: #ffffff;
+            }
+            .wg-pq-btn-active {
+                border: 1px solid #fef08a;
+                padding: 2px 12px;
+                border-radius: 999px;
+                font-size: 11.5px;
+                font-weight: 700;
+                cursor: pointer;
+                font-family: "Prompt", sans-serif;
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                animation: wgPqBlink 1s infinite ease-in-out;
+            }
+        `;
+        document.head.appendChild(styleEl);
+    }
+
     const topBanner = document.createElement('div');
     topBanner.id = 'wg-version-bar';
     topBanner.className = 'no-print';
-    topBanner.style.cssText = 'position:fixed; top:0; left:0; right:0; width:100%; box-sizing:border-box; background:#0f172a; color:#e2e8f0; font-size:11.5px; padding:4px 14px; display:flex; justify-content:space-between; align-items:center; z-index:10002; font-family:"Prompt",sans-serif; border-bottom:1px solid rgba(255,255,255,0.1);';
+    topBanner.style.cssText = 'position:fixed; top:0; left:0; right:0; width:100%; box-sizing:border-box; background:#0f172a; color:#e2e8f0; font-size:11.5px; padding:4px 14px; display:flex; justify-content:space-between; align-items:center; gap:8px; z-index:10002; font-family:"Prompt",sans-serif; border-bottom:1px solid rgba(255,255,255,0.12);';
     topBanner.innerHTML = `
-        <span>🏨 Wn_stay_App <strong style="color:#38bdf8;">${currentVer}</strong> (เวอร์ชันอัปเดตล่าสุด)</span>
-        <span id="wg-update-status" style="color:#4ade80; font-weight:500;">● ระบบเป็นปัจจุบัน</span>
+        <span style="white-space:nowrap;">🏨 Wn_stay_App <strong style="color:#38bdf8;">${currentVer}</strong></span>
+        <button type="button" id="wg-top-pq-btn" class="wg-pq-btn-idle" onclick="if(typeof WG_PRINT_QUEUE !== 'undefined') WG_PRINT_QUEUE.openModal()" title="คลิกเพื่อเปิดดูคิวสั่งพิมพ์จากเครื่องพนักงาน">
+            🖨️ คิวรอพิมพ์: 0 ใบ
+        </button>
+        <span id="wg-update-status" style="color:#4ade80; font-weight:500; white-space:nowrap;">● ระบบเป็นปัจจุบัน</span>
     `;
-    document.body.style.paddingTop = '26px';
+    document.body.style.paddingTop = '28px';
     document.body.prepend(topBanner);
 
     if (!navigator.onLine || !WG_CONFIG.UPDATE_CHECK_URL) return;
@@ -109,12 +157,10 @@ async function checkAppVersionAndBanner() {
         if (!res.ok) return;
         const data = await res.json();
         if (data.latest_version && data.latest_version !== currentVer) {
-            topBanner.style.background = '#b45309';
-            topBanner.style.color = '#ffffff';
-            topBanner.innerHTML = `
-                <span>⚠️ คุณกำลังใช้ <strong>${currentVer}</strong> — มีเวอร์ชันใหม่ <strong>${data.latest_version}</strong> (${data.release_notes || 'แก้ไขบั๊กและปรับปรุงระบบ'})</span>
-                <a href="${data.download_url || '#'}" target="_blank" style="background:#ffffff; color:#b45309; padding:2px 10px; border-radius:6px; font-weight:700; text-decoration:none; margin-left:8px; white-space:nowrap;">อัปเดตเดี๋ยวนี้</a>
-            `;
+            const statusEl = document.getElementById('wg-update-status');
+            if (statusEl) {
+                statusEl.innerHTML = `<a href="${data.download_url || '#'}" target="_blank" style="background:#f59e0b; color:#ffffff; padding:1px 8px; border-radius:6px; font-weight:700; text-decoration:none;">⚠️ อัปเดต ${data.latest_version}</a>`;
+            }
         }
     } catch (e) { /* ข้ามหากออฟไลน์หรือยังไม่ได้สร้างไฟล์ version.json */ }
 }
@@ -124,6 +170,7 @@ if (document.readyState === 'loading') {
 } else {
     checkAppVersionAndBanner();
 }
+
 // ================= แก้บั๊กพิมพ์ตัวหนังสือลงช่อง Input ไม่ได้ในทุกหน้า (Global Focus Fix) =================
 (function enableGlobalInputFocusFix() {
     function forceFocusInput(el) {
@@ -141,18 +188,15 @@ if (document.readyState === 'loading') {
         }
     }
 
-    // 1. คืน Focus ทันทีที่เปิดหน้าเว็บหรือเปลี่ยนหน้าเสร็จ
     window.addEventListener('load', () => {
         window.focus();
         const firstInput = document.querySelector('input:not([type="hidden"]):not([disabled]):not([readonly])');
         if (firstInput) setTimeout(() => firstInput.focus(), 100);
     });
 
-    // 2. คืน Focus ทุกครั้งที่คลิกหรือแตะลงบนช่องกรอกข้อมูลใดๆ
     document.addEventListener('mousedown', (e) => forceFocusInput(e.target), true);
     document.addEventListener('touchstart', (e) => forceFocusInput(e.target), { capture: true, passive: true });
 
-    // 3. ป้องกันระบบ Auto-Sync 20 วินาที รีเฟรชหน้าจอทับขณะกำลังพิมพ์
     window.isUserTyping = function() {
         const active = document.activeElement;
         return active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT');
