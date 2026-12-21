@@ -1,6 +1,5 @@
 // wannaApp2.0.0.2/shared/cashflow.js
-// โมดูลสมุดบัญชีการเงิน & ตรวจนับเงินในลิ้นชักเปลี่ยนกะ (Cash Basis Ledger)
-// แยกอิสระจากใบจอง ไม่แก้ไขตัวแปรเดิมของระบบจอง
+// โมดูลสมุดบัญชีการเงิน & ตรวจนับเงินในลิ้นชักเปลี่ยนกะ (Single Source of Truth)
 
 const WG_CASHFLOW = {
     LEDGER_KEY: 'wg_cashflow_ledger',
@@ -15,21 +14,42 @@ const WG_CASHFLOW = {
         }
     },
 
-    saveEntries: function(list) {
+    // บันทึกลงเครื่อง + ฮาร์ดดิสก์ + ส่งซิงก์ขึ้น Google Drive ทันที
+    saveEntries: function(list, actionDesc = 'อัปเดตสมุดบัญชีลิ้นชักกะ') {
         localStorage.setItem(this.LEDGER_KEY, JSON.stringify(list));
-        // ฝากอัปเดตลงฮาร์ดดิสก์ในเครื่องทันที (ส่วน Cloud จะซิงก์ไปพร้อมกับ SYNC_FULL_DATA ในคำสั่งเดียว)
-        if (typeof WG_SYNC !== 'undefined' && typeof WG_SYNC.writeBackupToDisk === 'function') {
-            WG_SYNC.writeBackupToDisk();
+
+        if (typeof WG_SYNC !== 'undefined') {
+            if (typeof WG_SYNC.writeBackupToDisk === 'function') {
+                WG_SYNC.writeBackupToDisk();
+            }
+            if (typeof WG_SYNC.saveAndQueue === 'function') {
+                const log = (typeof WG_AUTH !== 'undefined' && WG_AUTH.stampAction)
+                    ? WG_AUTH.stampAction('CASHFLOW_TX', actionDesc)
+                    : null;
+                WG_SYNC.saveAndQueue('SYNC_CASHFLOW', { cashflow_ledger: list }, log);
+            }
         }
     },
 
+    // สร้างรหัสธุรกรรมเฉพาะตัวแบบไม่ซ้ำซ้อน (ผูกกับ booking_id + ประเภทรายการ)
+    buildDeterministicTxId: function(txType, category, bookingId, paidAtISO) {
+        if (bookingId) {
+            // กรณีชำระเพิ่มหลายครั้งในบิลเดียวกัน ให้แยกตามนาทีที่รับเงิน
+            if (category === 'ROOM_PAYMENT' && paidAtISO) {
+                const timeKey = String(paidAtISO).slice(0, 16).replace(/[^0-9]/g, '');
+                return `${txType}_${category}_${bookingId}_${timeKey}`;
+            }
+            return `${txType}_${category}_${bookingId}`;
+        }
+        return `${txType}_${category}_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+    },
 
     // 2. บันทึกรายรับเข้าจริง (เฉพาะยอดที่รับเพิ่มในครั้งนี้เท่านั้น)
     recordIncome: function({
         booking_id = '',
         room_names = '',
         cust_name = '',
-        category = 'ROOM_PAYMENT', // 'DEPOSIT' (มัดจำ), 'ROOM_PAYMENT' (ชำระค่าห้อง/ทยอยจ่าย), 'OTHER_INCOME' (รายรับอื่น)
+        category = 'ROOM_PAYMENT',
         cash_in = 0,
         transfer_in = 0,
         paid_at = null,
@@ -40,33 +60,42 @@ const WG_CASHFLOW = {
         const tIn = Math.max(0, Number(transfer_in) || 0);
         if (cIn === 0 && tIn === 0) return null;
 
+        const resolvedTime = paid_at || new Date().toISOString();
+        const txId = this.buildDeterministicTxId('IN', category, booking_id, resolvedTime);
         const list = this.getAllEntries();
+
         const entry = {
-            tx_id: 'TX_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+            tx_id: txId,
             tx_type: 'IN',
             category: category,
             booking_id: booking_id,
             room_names: room_names || '-',
             cust_name: cust_name || 'ลูกค้าทั่วไป',
-            cash_amount: cIn,       // ค่าบวก (+)
-            transfer_amount: tIn,   // ค่าบวก (+)
+            cash_amount: cIn,
+            transfer_amount: tIn,
             net_amount: cIn + tIn,
-            timestamp: paid_at || new Date().toISOString(),
+            timestamp: resolvedTime,
             note: note,
             staff_name: staff_name || (typeof WG_AUTH !== 'undefined' ? WG_AUTH.getStaffDisplay() : 'พนักงาน')
         };
 
-        list.push(entry);
-        this.saveEntries(list);
+        const existIdx = list.findIndex(x => x.tx_id === txId);
+        if (existIdx >= 0) {
+            list[existIdx] = entry;
+        } else {
+            list.push(entry);
+        }
+
+        this.saveEntries(list, `รับเงิน (${category}) ห้อง ${entry.room_names}: +${entry.net_amount} บ.`);
         return entry;
     },
 
-    // 3. บันทึกรายจ่าย / คืนเงินมัดจำ (เก็บค่าติดลบ - เพื่อหักออกจากลิ้นชักวันนั้นทันที)
+    // 3. บันทึกรายจ่าย / คืนเงินมัดจำ / คืนมัดจำกุญแจ
     recordExpense: function({
         booking_id = '',
         room_names = '',
         cust_name = '',
-        category = 'DEPOSIT_REFUND', // 'DEPOSIT_REFUND' (คืนมัดจำ), 'EXPENSE' (รายจ่ายกิจการ)
+        category = 'DEPOSIT_REFUND',
         cash_out = 0,
         transfer_out = 0,
         paid_at = null,
@@ -77,24 +106,33 @@ const WG_CASHFLOW = {
         const tOut = Math.max(0, Number(transfer_out) || 0);
         if (cOut === 0 && tOut === 0) return null;
 
+        const resolvedTime = paid_at || new Date().toISOString();
+        const txId = this.buildDeterministicTxId('OUT', category, booking_id, resolvedTime);
         const list = this.getAllEntries();
+
         const entry = {
-            tx_id: 'TX_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+            tx_id: txId,
             tx_type: 'OUT',
             category: category,
             booking_id: booking_id,
             room_names: room_names || '-',
             cust_name: cust_name || '-',
-            cash_amount: -cOut,         // ติดลบ (-) หักออกจากเงินสดในลิ้นชัก
-            transfer_amount: -tOut,     // ติดลบ (-) หักออกจากยอดโอนในบัญชี
+            cash_amount: -cOut,
+            transfer_amount: -tOut,
             net_amount: -(cOut + tOut),
-            timestamp: paid_at || new Date().toISOString(),
+            timestamp: resolvedTime,
             note: note,
             staff_name: staff_name || (typeof WG_AUTH !== 'undefined' ? WG_AUTH.getStaffDisplay() : 'พนักงาน')
         };
 
-        list.push(entry);
-        this.saveEntries(list);
+        const existIdx = list.findIndex(x => x.tx_id === txId);
+        if (existIdx >= 0) {
+            list[existIdx] = entry;
+        } else {
+            list.push(entry);
+        }
+
+        this.saveEntries(list, `จ่าย/คืนเงิน (${category}) ห้อง ${entry.room_names}: ${entry.net_amount} บ.`);
         return entry;
     },
 
@@ -134,77 +172,16 @@ const WG_CASHFLOW = {
             entries: matched,
             cashIn,
             cashOut,
-            netCash: cashIn - cashOut,          // เงินสดสุทธิที่ต้องมีในลิ้นชัก
+            netCash: cashIn - cashOut,
             transferIn,
             transferOut,
-            netTransfer: transferIn - transferOut, // เงินโอนสุทธิในบัญชี
+            netTransfer: transferIn - transferOut,
             grandNet: (cashIn - cashOut) + (transferIn - transferOut)
         };
     },
 
-    // 5. นำเข้าข้อมูลเก่าในอดีตมาเป็นฐานตั้งต้น (กดรันครั้งเดียวตอนอัปเกรดจาก V2.0.0.1)
+    // คงชื่อฟังก์ชันว่างไว้เผื่อหน้าเก่าเรียกใช้ จะได้ไม่เกิด Error และไม่แอบสร้างรายการซ้ำอีก
     migrateLegacyReservationsOnce: function() {
-        const flagKey = 'wg_cashflow_migrated_v2002';
-        if (localStorage.getItem(flagKey) === 'true') return 0;
-
-        const existing = this.getAllEntries();
-        const oldRes = JSON.parse(localStorage.getItem('wg_all_reservations') || '[]');
-        let importedCount = 0;
-
-        oldRes.forEach(r => {
-            // ข้ามหากมีรายการในสมุดบัญชีแล้ว
-            if (existing.some(e => e.booking_id === r.booking_id)) return;
-
-            const paid = Number(r.paid_amount || 0);
-            const refund = Number(r.refund_amount || 0);
-            const roomNames = Array.isArray(r.rooms) ? r.rooms.map(x => x.room_name).join(', ') : '-';
-            const ts = r.paid_at || r.created_at || new Date().toISOString();
-
-            if (paid > 0) {
-                let cIn = Number(r.cash_amount || 0);
-                let tIn = Number(r.transfer_amount || 0);
-                if (cIn === 0 && tIn === 0) {
-                    const isTrf = String(r.payment_method || '').includes('transfer') || Boolean(r.slip_url);
-                    if (isTrf) tIn = paid; else cIn = paid;
-                }
-                existing.push({
-                    tx_id: 'MIG_IN_' + (r.booking_id || Date.now()) + '_' + importedCount,
-                    tx_type: 'IN',
-                    category: 'ROOM_PAYMENT',
-                    booking_id: r.booking_id || '',
-                    room_names: roomNames,
-                    cust_name: r.cust_name || '-',
-                    cash_amount: cIn,
-                    transfer_amount: tIn,
-                    net_amount: cIn + tIn,
-                    timestamp: ts,
-                    note: 'ยอดยกมาจากระบบเดิม',
-                    staff_name: r.received_by || r.staff_name || '-'
-                });
-                importedCount++;
-            }
-
-            if (refund > 0) {
-                existing.push({
-                    tx_id: 'MIG_OUT_' + (r.booking_id || Date.now()) + '_' + importedCount,
-                    tx_type: 'OUT',
-                    category: 'DEPOSIT_REFUND',
-                    booking_id: r.booking_id || '',
-                    room_names: roomNames,
-                    cust_name: r.cust_name || '-',
-                    cash_amount: -refund,
-                    transfer_amount: 0,
-                    net_amount: -refund,
-                    timestamp: r.cancelled_at || ts,
-                    note: r.cancel_reason || 'คืนมัดจำ (ยกมาจากระบบเดิม)',
-                    staff_name: r.cancelled_by || '-'
-                });
-                importedCount++;
-            }
-        });
-
-        localStorage.setItem(this.LEDGER_KEY, JSON.stringify(existing));
-        localStorage.setItem(flagKey, 'true');
-        return importedCount;
+        return 0;
     }
 };
