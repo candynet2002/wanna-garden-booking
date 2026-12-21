@@ -123,21 +123,83 @@
     let tempLoginUser = null;
     let resolvedOtpEmail = '';
 
-    // ฟังก์ชันกลางสำหรับยิง API แบบป้องกัน SyntaxError: Unexpected end of JSON input
-    async function postToGas(action, payload) {
-        const res = await fetch(WG_CONFIG.GOOGLE_SCRIPT_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({ action, payload })
-        });
-        const rawText = await res.text();
-        if (!rawText || !rawText.trim()) {
-            throw new Error('เซิร์ฟเวอร์ตอบกลับเป็นค่าว่าง (ตรวจสอบ GOOGLE_SCRIPT_URL หรือสิทธิ์ Anyone ใน Apps Script)');
+    // ฟังก์ชันเข้ารหัส SHA-256 ให้ตรงกับ Google Apps Script 100%
+    async function sha256Hex(rawText) {
+        const msgBuffer = new TextEncoder().encode(rawText);
+        const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+        const hashArray = Array.from(new Uint8Array(hashBuffer));
+        return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    // บันทึกรายชื่อพนักงานทั้งหมดลง SQLite + LocalStorage
+    async function cacheOfflineUsers(offlineUsers) {
+        if (!Array.isArray(offlineUsers) || offlineUsers.length === 0) return;
+        localStorage.setItem('wg_offline_users_cache', JSON.stringify(offlineUsers));
+        if (window.desktopAPI && window.desktopAPI.sqlSyncUsers) {
+            const folderPath = WG_CONFIG.getLocalBackupFolder();
+            await window.desktopAPI.sqlSyncUsers(folderPath, offlineUsers);
         }
+    }
+
+    // ตรวจสอบล็อกอินแบบออฟไลน์ (เช็ก SQLite ในเครื่องก่อน แล้วสำรองด้วย LocalStorage)
+    async function tryOfflineLogin(loginInput, password) {
+        const passHash = await sha256Hex(password);
+        const key = loginInput.trim().toLowerCase();
+
+        // 1. เช็กจากฐานข้อมูล SQLite ในเครื่อง (สำหรับ Desktop App)
+        if (window.desktopAPI && window.desktopAPI.sqlOfflineLogin) {
+            const folderPath = WG_CONFIG.getLocalBackupFolder();
+            const sqlRes = await window.desktopAPI.sqlOfflineLogin(folderPath, key, passHash);
+            if (sqlRes && sqlRes.status === 'success') {
+                return sqlRes.user;
+            }
+            if (sqlRes && sqlRes.message && sqlRes.message.includes('รหัสผ่านไม่ถูกต้อง')) {
+                throw new Error(sqlRes.message);
+            }
+        }
+
+        // 2. เช็กจาก LocalStorage สำรอง (รองรับทั้ง Desktop และมือถือ/แท็บเล็ต)
+        const cachedList = JSON.parse(localStorage.getItem('wg_offline_users_cache') || '[]');
+        const matched = cachedList.find(u =>
+            u.active !== false &&
+            ((u.custom_user_id && u.custom_user_id.toLowerCase() === key) ||
+             (u.email && u.email.toLowerCase() === key))
+        );
+
+        if (!matched) {
+            throw new Error('ไม่มีอินเทอร์เน็ต และไม่พบข้อมูลผู้ใช้นี้ในเครื่อง (กรุณาเชื่อมต่อเน็ตเพื่อซิงก์รายชื่อพนักงานอย่างน้อย 1 ครั้ง)');
+        }
+        if (matched.password_hash !== passHash) {
+            throw new Error('รหัสผ่านไม่ถูกต้อง (โหมดออฟไลน์)');
+        }
+
+        return {
+            user_id: matched.user_id,
+            custom_user_id: matched.custom_user_id || matched.email,
+            staff_name: matched.staff_name,
+            email: matched.email,
+            role: matched.role
+        };
+    }
+
+    // ฟังก์ชันกลางสำหรับยิง API แบบตั้งเวลา Timeout 7 วินาที (ไม่ให้หมุนค้างนานตอนเน็ตมีปัญหา)
+    async function postToGas(action, payload, timeoutMs = 7000) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
         try {
+            const res = await fetch(WG_CONFIG.GOOGLE_SCRIPT_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({ action, payload }),
+                signal: controller.signal
+            });
+            const rawText = await res.text();
+            if (!rawText || !rawText.trim()) {
+                throw new Error('เซิร์ฟเวอร์ตอบกลับเป็นค่าว่าง');
+            }
             return JSON.parse(rawText);
-        } catch (e) {
-            throw new Error('รูปแบบข้อมูลจากเซิร์ฟเวอร์ไม่ถูกต้อง (อาจติดหน้าล็อกอิน Google หรือ Script Error)');
+        } finally {
+            clearTimeout(timer);
         }
     }
 
@@ -146,14 +208,12 @@
         const passInput = document.getElementById('login-password');
         const loginForm = document.getElementById('login-form');
 
-        // ดึงชื่อผู้ใช้ล่าสุดมาเติมทันทีที่เปิดหน้า
         const savedId = localStorage.getItem('wanna_last_login_id');
         if (savedId && emailInput) {
             emailInput.value = savedId;
             if (passInput) passInput.focus();
         }
 
-        // บันทึกชื่อผู้ใช้เมื่อกดส่งฟอร์ม
         if (loginForm && emailInput) {
             loginForm.addEventListener('submit', function() {
                 const val = emailInput.value.trim();
@@ -197,10 +257,17 @@
         btn.textContent = 'กำลังตรวจสอบสิทธิ์...';
 
         try {
+            // หากเครื่องไม่มีเน็ตเลย ให้ข้ามไปล็อกอินออฟไลน์ทันที ไม่ต้องรอ Timeout
+            if (!navigator.onLine) {
+                throw new Error('OFFLINE_MODE');
+            }
+
             const data = await postToGas('LOGIN', { user_id: loginInput, email: loginInput, password });
 
             if (data.status === 'success') {
                 if (data.settings) WG_CONFIG.saveSettings(data.settings);
+                if (data.offline_users) await cacheOfflineUsers(data.offline_users);
+
                 if (data.user.must_change_password) {
                     tempLoginUser = data.user;
                     switchView('change-pass-form');
@@ -212,7 +279,26 @@
                 showAlert(data.message || 'เข้าสู่ระบบไม่สำเร็จ');
             }
         } catch (err) {
-            showAlert(err.message || 'ไม่สามารถเชื่อมต่อฐานข้อมูลส่วนกลางได้');
+            // กรณีเน็ตหลุด / เน็ตช้าจน Timeout / Google ล่ม -> สลับมาล็อกอินด้วย SQLite ในเครื่องอัตโนมัติ
+            const isNetworkIssue =
+                err.message === 'OFFLINE_MODE' ||
+                err.name === 'AbortError' ||
+                err instanceof TypeError ||
+                String(err.message).includes('Failed to fetch');
+
+            if (isNetworkIssue) {
+                try {
+                    btn.textContent = 'กำลังเข้าสู่ระบบแบบออฟไลน์...';
+                    const offlineUser = await tryOfflineLogin(loginInput, password);
+                    WG_AUTH.setSession(offlineUser);
+                    showAlert('⚠️ เข้าสู่ระบบในโหมดออฟไลน์สำเร็จ ข้อมูลหน้างานจะอัปขึ้นระบบอัตโนมัติเมื่อเน็ตมา', false);
+                    setTimeout(() => WG_AUTH.redirectByRole(offlineUser.role), 900);
+                } catch (offlineErr) {
+                    showAlert(offlineErr.message);
+                }
+            } else {
+                showAlert(err.message || 'ไม่สามารถเชื่อมต่อฐานข้อมูลส่วนกลางได้');
+            }
         } finally {
             btn.disabled = false;
             btn.textContent = 'เข้าสู่ระบบ';
@@ -290,6 +376,7 @@
         }
     }
 </script>
+
 
 <!-- หน้าต่างป๊อปอัป About & ติดต่อผู้พัฒนา -->
 <div id="wg-about-modal" onclick="if(event.target === this) closeAboutModal()" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:9999; justify-content:center; align-items:center; font-family:sans-serif;">

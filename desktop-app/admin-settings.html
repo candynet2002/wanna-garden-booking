@@ -234,6 +234,23 @@
     </div>
   </div>
 </div>
+<!-- กล่อง Pop-up แก้ไขชื่อพนักงาน (รองรับ Electron Desktop 100%) -->
+<div id="edit-user-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:9999; align-items:center; justify-content:center;">
+    <div style="background:#fff; padding:24px; border-radius:12px; width:90%; max-width:400px; box-shadow:0 10px 25px rgba(0,0,0,0.2);">
+        <h3 style="margin:0 0 12px 0; color:var(--primary); font-size:17px;">✏️ แก้ไขชื่อ-นามสกุลผู้ใช้งาน</h3>
+        <input type="hidden" id="edit-modal-userid">
+        <input type="hidden" id="edit-modal-oldname">
+        <input type="hidden" id="edit-modal-role">
+        <div class="form-group" style="margin-bottom:16px;">
+            <label style="font-size:13px; margin-bottom:6px; display:block;">ชื่อ-นามสกุลใหม่</label>
+            <input type="text" id="edit-modal-newname" class="form-control" placeholder="กรอกชื่อ-นามสกุลที่ถูกต้อง">
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+            <button type="button" class="btn btn-outline" onclick="closeEditUserModal()">ยกเลิก</button>
+            <button type="button" id="btn-save-edit-user" class="btn btn-primary" onclick="submitEditUserProfile()">💾 บันทึกชื่อใหม่</button>
+        </div>
+    </div>
+</div>
 
 <script src="../shared/config.js"></script>
 <script src="../shared/auth.js"></script>
@@ -542,6 +559,7 @@
             const statusText = !u.active
                 ? '🔴 ระงับสิทธิ์ (ลาออก)'
                 : (u.pending_setup ? '🟡 รอยืนยันทางอีเมล' : '🟢 ใช้งานอยู่');
+            const safeName = (u.staff_name || '').replace(/'/g, "\\'");
             return `
                 <tr>
                     <td>${u.staff_name}</td>
@@ -550,12 +568,88 @@
                     <td><span class="badge-role role-${u.role}">${u.role.toUpperCase()}</span></td>
                     <td>${statusText}</td>
                     <td>
-                        ${(u.active && u.role !== 'sysadmin') ? `<button class="btn btn-danger" style="padding:4px 10px; font-size:12px;" onclick="deactivateUser('${u.user_id}', '${u.staff_name}')">ระงับสิทธิ์</button>` : '-'}
+                        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                            ${u.active ? `<button class="btn btn-outline" style="padding:4px 10px; font-size:12px;" onclick="editUserProfile('${u.user_id}', '${safeName}', '${u.role}')">✏️ แก้ไขชื่อ</button>` : ''}
+                            ${(u.active && u.role !== 'sysadmin') ? `<button class="btn btn-danger" style="padding:4px 10px; font-size:12px;" onclick="deactivateUser('${u.user_id}', '${safeName}')">ระงับสิทธิ์</button>` : ''}
+                        </div>
                     </td>
                 </tr>
             `;
         }).join('');
     }
+
+    function editUserProfile(userId, currentName, currentRole) {
+        document.getElementById('edit-modal-userid').value = userId;
+        document.getElementById('edit-modal-oldname').value = currentName;
+        document.getElementById('edit-modal-role').value = currentRole;
+        document.getElementById('edit-modal-newname').value = currentName;
+        document.getElementById('edit-user-modal').style.display = 'flex';
+        setTimeout(() => document.getElementById('edit-modal-newname').focus(), 100);
+    }
+
+    function closeEditUserModal() {
+        document.getElementById('edit-user-modal').style.display = 'none';
+    }
+
+    async function submitEditUserProfile() {
+        const userId = document.getElementById('edit-modal-userid').value;
+        const currentName = document.getElementById('edit-modal-oldname').value;
+        const currentRole = document.getElementById('edit-modal-role').value;
+        const trimmedName = document.getElementById('edit-modal-newname').value.trim();
+
+        if (!trimmedName) return alert('กรุณาระบุชื่อ-นามสกุลให้ถูกต้อง');
+        if (trimmedName === currentName) return closeEditUserModal();
+
+        const btn = document.getElementById('btn-save-edit-user');
+        btn.disabled = true;
+        btn.textContent = 'กำลังบันทึก...';
+
+        try {
+            const res = await fetch(WG_CONFIG.GOOGLE_SCRIPT_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({
+                    action: 'UPDATE_USER_PROFILE',
+                    payload: { user_id: userId, staff_name: trimmedName, role: currentRole },
+                    audit_log: WG_AUTH.stampAction('UPDATE_USER_PROFILE', `แก้ไขชื่อผู้ใช้งานจาก "${currentName}" เป็น "${trimmedName}"`)
+                })
+            });
+            const data = await res.json();
+            alert(data.message || 'แก้ไขชื่อเรียบร้อยแล้ว');
+
+            if (data.status === 'success') {
+                closeEditUserModal();
+
+                // อัปเดตชื่อในแคชออฟไลน์ (LocalStorage + SQLite) ทันที
+                const cachedUsers = JSON.parse(localStorage.getItem('wg_offline_users_cache') || '[]');
+                const idx = cachedUsers.findIndex(u => u.user_id === userId);
+                if (idx >= 0) {
+                    cachedUsers[idx].staff_name = trimmedName;
+                    if (typeof WG_SYNC !== 'undefined' && WG_SYNC.syncOfflineUsers) {
+                        await WG_SYNC.syncOfflineUsers(cachedUsers);
+                    } else {
+                        localStorage.setItem('wg_offline_users_cache', JSON.stringify(cachedUsers));
+                    }
+                }
+
+                // หากแอดมินแก้ชื่อตัวเอง ให้อัปเดตชื่อใน Session และแถบด้านบนทันที
+                const currentUser = WG_AUTH.getCurrentUser();
+                if (currentUser && currentUser.user_id === userId) {
+                    currentUser.staff_name = trimmedName;
+                    WG_AUTH.setSession(currentUser);
+                    document.getElementById('user-display').textContent = `ผู้ดูแลระบบ: ${trimmedName}`;
+                }
+
+                fetchUsersFromDrive();
+            }
+        } catch (err) {
+            alert('ไม่สามารถเชื่อมต่อ Google Drive ได้ในขณะนี้');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = '💾 บันทึกชื่อใหม่';
+        }
+    }
+
 
     async function createUser() {
         const staff_name = document.getElementById('new-user-name').value.trim();
@@ -612,6 +706,7 @@
             alert('เกิดข้อผิดพลาดในการเชื่อมต่อ');
         }
     }
+
 // ============================================================================
 // ระบบสำรองและเรียกคืนฐานข้อมูลแยกส่วน (ลูกค้า vs บิล/การจอง)
 // ============================================================================

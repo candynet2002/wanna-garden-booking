@@ -14,8 +14,8 @@ contextBridge.exposeInMainWorld('desktopAPI', {
     sqlListCustomBills: (folderPath) => ipcRenderer.invoke('sql-list-custom-bills', folderPath),
     sqlImportCustomersBulk: (folderPath, customersArr) => ipcRenderer.invoke('sql-import-customers-bulk', folderPath, customersArr),
     sqlDeleteCustomer: (folderPath, cusIdOrName) => ipcRenderer.invoke('sql-delete-customer', folderPath, cusIdOrName),
+    sqlSyncUsers: (folderPath, usersArr) => ipcRenderer.invoke('sql-sync-users', folderPath, usersArr),
+    sqlOfflineLogin: (folderPath, loginInput, passwordHash) => ipcRenderer.invoke('sql-offline-login', folderPath, loginInput, passwordHash),
     silentPrintBill: (billPayload) => ipcRenderer.invoke('silent-print-bill', billPayload),
     printCurrentWindow: () => ipcRenderer.invoke('print-current-window')
 });
-
-

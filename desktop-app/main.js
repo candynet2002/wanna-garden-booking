@@ -66,6 +66,17 @@ async function openOrCreateSqliteDB(folderPath) {
             Line_Total REAL DEFAULT 0,
             FOREIGN KEY (Bill_NO) REFERENCES Bill_Headers(Bill_NO)
         );
+		
+        CREATE TABLE IF NOT EXISTS Users (
+            User_ID TEXT PRIMARY KEY,
+            Custom_User_ID TEXT,
+            Staff_Name TEXT NOT NULL,
+            Email TEXT,
+            Password_Hash TEXT NOT NULL,
+            Role TEXT DEFAULT 'staff',
+            Active INTEGER DEFAULT 1,
+            Updated_At TEXT
+        );		
     `);
 
     try {
@@ -498,6 +509,63 @@ ipcMain.handle('silent-print-bill', async (event, billPayload) => {
             }, 1000);
         });
     });
+});
+// 11. ซิงก์รายชื่อพนักงานทั้งหมดลงตาราง Users ใน SQLite
+ipcMain.handle('sql-sync-users', async (event, folderPath, usersArr = []) => {
+    try {
+        if (!Array.isArray(usersArr) || usersArr.length === 0) return { status: 'skip' };
+        const { db, sqlitePath } = await openOrCreateSqliteDB(folderPath);
+        db.run('DELETE FROM Users');
+        const now = new Date().toISOString();
+        for (const u of usersArr) {
+            if (!u.user_id || !u.password_hash) continue;
+            db.run(
+                `INSERT INTO Users (User_ID, Custom_User_ID, Staff_Name, Email, Password_Hash, Role, Active, Updated_At)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+                [u.user_id, u.custom_user_id || '', u.staff_name || 'พนักงาน', u.email || '', u.password_hash, u.role || 'staff', u.active ? 1 : 0, now]
+            );
+        }
+        saveSqliteToFile(db, sqlitePath);
+        db.close();
+        return { status: 'success', count: usersArr.length };
+    } catch (err) {
+        return { status: 'error', message: err.message };
+    }
+});
+
+// 12. ตรวจสอบการล็อกอินแบบออฟไลน์จากตาราง Users ใน SQLite
+ipcMain.handle('sql-offline-login', async (event, folderPath, loginInput, passwordHash) => {
+    try {
+        const { db } = await openOrCreateSqliteDB(folderPath);
+        const key = (loginInput || '').trim().toLowerCase();
+        const rows = queryAllRows(
+            db,
+            `SELECT * FROM Users 
+             WHERE Active = 1 AND (LOWER(Custom_User_ID) = ? OR LOWER(Email) = ?) 
+             LIMIT 1`,
+            [key, key]
+        );
+        db.close();
+        if (rows.length === 0) {
+            return { status: 'error', message: 'ไม่พบข้อมูลผู้ใช้นี้ในฐานข้อมูลออฟไลน์ของเครื่อง (ต้องเคยเชื่อมต่อเน็ตอย่างน้อย 1 ครั้ง)' };
+        }
+        const u = rows[0];
+        if (u.Password_Hash !== passwordHash) {
+            return { status: 'error', message: 'รหัสผ่านไม่ถูกต้อง (โหมดออฟไลน์)' };
+        }
+        return {
+            status: 'success',
+            user: {
+                user_id: u.User_ID,
+                custom_user_id: u.Custom_User_ID || u.Email,
+                staff_name: u.Staff_Name,
+                email: u.Email,
+                role: u.Role
+            }
+        };
+    } catch (err) {
+        return { status: 'error', message: err.message };
+    }
 });
 
 app.whenReady().then(createMainWindow);
