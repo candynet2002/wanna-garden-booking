@@ -365,55 +365,110 @@
       await syncCashflowFromDrive(true);
     });
 
+let isSyncingCashflow = false;
+
+    function escapeHtml(val) {
+      return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function isVoidTx(row) {
+      const st = String(row?.status || row?.bill_status || '').toUpperCase();
+      return st === 'VOID' || st === 'CANCELLED';
+    }
+
+    function buildTxMergeKey(row) {
+      if (!row || typeof row !== 'object') return '';
+      if (row.tx_id) return String(row.tx_id);
+      return [
+        row.tx_type || 'TX',
+        row.category || 'GEN',
+        row.booking_id || '',
+        row.timestamp || ''
+      ].join('_');
+    }
+
     async function syncCashflowFromDrive(silent = false) {
-      if (typeof WG_SYNC !== 'undefined' && WG_SYNC.processQueue) {
-        await WG_SYNC.processQueue();
-      }
-      if (!navigator.onLine || !WG_CONFIG.GOOGLE_SCRIPT_URL) {
-        if (!silent) alert('ขณะนี้ออฟไลน์ แสดงข้อมูลล่าสุดในเครื่อง');
-        return;
-      }
+      if (isSyncingCashflow) return;
+      isSyncingCashflow = true;
 
       const btn = document.getElementById('btnSyncCashflow');
       if (btn) { btn.disabled = true; btn.textContent = '⏳ กำลังซิงก์...'; }
 
       try {
-        const res = await fetch(WG_CONFIG.GOOGLE_SCRIPT_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'FETCH_ALL_DATA' })
-        });
-        const data = await res.json();
+        if (typeof WG_SYNC !== 'undefined' && WG_SYNC.processQueue) {
+          await WG_SYNC.processQueue();
+        }
+        if (!navigator.onLine || !WG_CONFIG.GOOGLE_SCRIPT_URL) {
+          if (!silent) alert('ขณะนี้ออฟไลน์ แสดงข้อมูลล่าสุดในเครื่อง');
+          return;
+        }
+
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 10000);
+        let data = null;
+        try {
+          const res = await fetch(WG_CONFIG.GOOGLE_SCRIPT_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ action: 'FETCH_ALL_DATA' }),
+            signal: controller.signal
+          });
+          data = await res.json();
+        } finally {
+          clearTimeout(timer);
+        }
+
         if (data && data.status === 'success') {
           if (Array.isArray(data.reservations) && data.reservations.length > 0) {
             localStorage.setItem('wg_all_reservations', JSON.stringify(data.reservations));
           }
 
-          // ยึดข้อมูลตัวจริงจาก cashflow_ledger เพียงแหล่งเดียว (ลบตัวสร้าง SYNC_ หลอกตาออกทั้งหมด)
           const localCf = JSON.parse(localStorage.getItem('wg_cashflow_ledger') || '[]');
+          const remoteCf = Array.isArray(data.cashflow_ledger) ? data.cashflow_ledger : [];
           const mergedMap = new Map();
 
-          localCf.forEach(item => {
-            if (item && item.tx_id && !String(item.tx_id).startsWith('SYNC_') && !String(item.tx_id).startsWith('MIG_')) {
-              mergedMap.set(item.tx_id, item);
+          const upsert = (row) => {
+            const key = buildTxMergeKey(row);
+            if (!key) return;
+            const prev = mergedMap.get(key);
+            if (!prev) {
+              mergedMap.set(key, row);
+              return;
             }
-          });
-          if (Array.isArray(data.cashflow_ledger)) {
-            data.cashflow_ledger.forEach(item => {
-              if (item && item.tx_id && !String(item.tx_id).startsWith('SYNC_') && !String(item.tx_id).startsWith('MIG_')) {
-                mergedMap.set(item.tx_id, item);
-              }
-            });
+            if (isVoidTx(prev) || isVoidTx(row)) {
+              const voidRow = isVoidTx(row) ? row : prev;
+              mergedMap.set(key, Object.assign({}, prev, voidRow));
+              return;
+            }
+            const prevTime = new Date(prev.updated_at || prev.timestamp || 0).getTime() || 0;
+            const nextTime = new Date(row.updated_at || row.timestamp || 0).getTime() || 0;
+            if (nextTime >= prevTime) {
+              mergedMap.set(key, Object.assign({}, prev, row));
+            }
+          };
+
+          localCf.forEach(upsert);
+          remoteCf.forEach(upsert);
+
+          const mergedList = Array.from(mergedMap.values())
+            .sort((a, b) => (new Date(a.timestamp || 0).getTime() || 0) - (new Date(b.timestamp || 0).getTime() || 0));
+
+          if (mergedList.length > 0 || remoteCf.length > 0) {
+            localStorage.setItem('wg_cashflow_ledger', JSON.stringify(mergedList));
           }
 
-          const mergedList = Array.from(mergedMap.values()).sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
-          localStorage.setItem('wg_cashflow_ledger', JSON.stringify(mergedList));
           renderCashflowReport();
-          if (!silent) alert('✅ ซิงค์ข้อมูลบัญชีตัวจริงล่าสุดเรียบร้อยแล้ว');
+          if (!silent) alert('✅ ซิงค์ข้อมูลบัญชีล่าสุดเรียบร้อยแล้ว');
         }
       } catch (e) {
-        if (!silent) alert('ไม่สามารถเชื่อมต่อคลาวด์ได้ในขณะนี้');
+        if (!silent) alert(e?.name === 'AbortError' ? 'การซิงค์หมดเวลา (Timeout)' : 'ไม่สามารถเชื่อมต่อคลาวด์ได้ในขณะนี้');
       } finally {
+        isSyncingCashflow = false;
         if (btn) { btn.disabled = false; btn.textContent = '🔄 ซิงค์ยอดกะล่าสุด'; }
       }
     }
