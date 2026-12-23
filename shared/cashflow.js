@@ -45,7 +45,8 @@ const WG_CASHFLOW = {
     },
 
     // 2. บันทึกรายรับเข้าจริง (เฉพาะยอดที่รับเพิ่มในครั้งนี้เท่านั้น)
-    recordIncome: function({
+recordIncome: function({
+        tx_id = '',
         booking_id = '',
         room_names = '',
         cust_name = '',
@@ -61,7 +62,7 @@ const WG_CASHFLOW = {
         if (cIn === 0 && tIn === 0) return null;
 
         const resolvedTime = paid_at || new Date().toISOString();
-        const txId = this.buildDeterministicTxId('IN', category, booking_id, resolvedTime);
+        const txId = tx_id || this.buildDeterministicTxId('IN', category, booking_id, resolvedTime);
         const list = this.getAllEntries();
 
         const entry = {
@@ -178,6 +179,53 @@ const WG_CASHFLOW = {
             netTransfer: transferIn - transferOut,
             grandNet: (cashIn - cashOut) + (transferIn - transferOut)
         };
+    },
+	mergeLedgerEntries: function(localList = [], remoteList = [], pendingTxIds = new Set()) {
+        const merged = new Map();
+
+        function getVersionTime(entry) {
+            const raw = entry?.updated_at || entry?.voided_at || entry?.timestamp || 0;
+            const t = new Date(raw).getTime();
+            return Number.isNaN(t) ? 0 : t;
+        }
+
+        function upsert(entry, source) {
+            if (!entry || !entry.tx_id) return;
+            const key = String(entry.tx_id);
+            const existing = merged.get(key);
+
+            if (!existing) {
+                merged.set(key, Object.assign({}, entry));
+                return;
+            }
+
+            // รายการที่ยังมีคิวรอส่งจากเครื่อง ให้ชนะข้อมูลเก่าจาก Drive ชั่วคราว
+            if (pendingTxIds.has(key) && source === 'remote') {
+                return;
+            }
+
+            const existingTime = getVersionTime(existing);
+            const incomingTime = getVersionTime(entry);
+
+            // ถ้าอีกฝั่งทำ VOID / ยกเลิก และใหม่กว่า ให้เก็บสถานะยกเลิกไว้
+            if (entry.voided && !existing.voided && incomingTime >= existingTime) {
+                merged.set(key, Object.assign({}, entry));
+                return;
+            }
+            if (existing.voided && !entry.voided && existingTime > incomingTime) {
+                return;
+            }
+
+            if (incomingTime > existingTime) {
+                merged.set(key, Object.assign({}, existing, entry));
+            }
+        }
+
+        (Array.isArray(localList) ? localList : []).forEach(item => upsert(item, 'local'));
+        (Array.isArray(remoteList) ? remoteList : []).forEach(item => upsert(item, 'remote'));
+
+        return Array.from(merged.values())
+            .sort((a, b) => new Date(a.timestamp || 0) - new Date(b.timestamp || 0));
     },
 
     // คงชื่อฟังก์ชันว่างไว้เผื่อหน้าเก่าเรียกใช้ จะได้ไม่เกิด Error และไม่แอบสร้างรายการซ้ำอีก

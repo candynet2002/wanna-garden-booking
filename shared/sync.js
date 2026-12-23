@@ -1,5 +1,5 @@
 // wannaApp/shared/sync.js
-// ระบบซิงค์ฐานข้อมูล 2 ทาง + ระบบจัดการคิวรอพิมพ์ข้ามเครื่องส่วนกลาง (Manual Print Queue)
+// ระบบซิงค์ฐานข้อมูล 2 ทางแบบ Merge (ไม่เขียนทับกัน) + ระบบจัดการคิวรอพิมพ์ข้ามเครื่องส่วนกลาง
 
 const WG_SYNC = {
     QUEUE_KEY: 'wg_offline_sync_queue',
@@ -11,7 +11,55 @@ const WG_SYNC = {
         return !this.isProcessing && !this.isPulling && this.getQueue().length === 0;
     },
 
-    // 1. บันทึกลงไฟล์ฐานข้อมูลในเครื่องทันที + เข้าคิวส่งขึ้น Google Drive (รวมเป็นคำสั่งเดียว)
+    // ฟังก์ชันรวมรายการ 2 ฝั่งเข้าด้วยกันตาม ID (ป้องกันข้อมูลหายจากการเขียนทับ)
+    mergeArrayById: function(localArr, remoteArr, idField) {
+        const map = new Map();
+        (Array.isArray(localArr) ? localArr : []).forEach(item => {
+            if (item && item[idField]) map.set(item[idField], item);
+        });
+        (Array.isArray(remoteArr) ? remoteArr : []).forEach(item => {
+            if (!item || !item[idField]) return;
+            const existing = map.get(item[idField]);
+            if (!existing) {
+                map.set(item[idField], item);
+            } else {
+                // เลือกตัวที่อัปเดตล่าสุด หรือตัวที่ถูกยกเลิก/เช็กเอาต์แล้ว
+                const tLocal = new Date(existing.updated_at || existing.cancelled_at || existing.checked_out_at || existing.created_at || existing.timestamp || 0).getTime();
+                const tRemote = new Date(item.updated_at || item.cancelled_at || item.checked_out_at || item.created_at || item.timestamp || 0).getTime();
+                if (tRemote >= tLocal || item.status === 'cancelled' || item.checked_out === true) {
+                    map.set(item[idField], item);
+                }
+            }
+        });
+        return Array.from(map.values());
+    },
+
+    // รวบรวม tx_id ของรายการสมุดบัญชีที่ยังค้างอยู่ในคิวซิงค์ เพื่อกันข้อมูลจาก Drive ทับชั่วคราว
+    getPendingCashflowTxIds: function() {
+        const pendingIds = new Set();
+        const queue = this.getQueue();
+        queue.forEach(item => {
+            const entries = item && item.payload && item.payload.cashflow_ledger;
+            if (Array.isArray(entries)) {
+                entries.forEach(e => {
+                    if (e && e.tx_id) pendingIds.add(String(e.tx_id));
+                });
+            }
+        });
+        return pendingIds;
+    },
+
+    // รวมสมุดบัญชีกะโดยใช้ WG_CASHFLOW.mergeLedgerEntries เป็นหลัก (มี fallback เป็น mergeArrayById)
+    mergeCashflowSafe: function(localCf, remoteCf) {
+        const pendingIds = this.getPendingCashflowTxIds();
+        if (typeof WG_CASHFLOW !== 'undefined' && typeof WG_CASHFLOW.mergeLedgerEntries === 'function') {
+            return WG_CASHFLOW.mergeLedgerEntries(localCf, remoteCf, pendingIds);
+        }
+        return this.mergeArrayById(localCf, remoteCf, 'tx_id')
+            .sort((a, b) => new Date(a.timestamp || 0) - new Date(b.timestamp || 0));
+    },
+
+    // 1. บันทึกลงไฟล์ฐานข้อมูลในเครื่องทันที + เข้าคิวส่งขึ้น Google Drive ทันที
     saveAndQueue: function(actionName, payload, actionLog) {
         this.writeBackupToDisk();
 
@@ -23,6 +71,8 @@ const WG_SYNC = {
         let queue = this.getQueue();
         if (actionName === 'SYNC_FULL_DATA') {
             queue = queue.filter(q => q.action !== 'SYNC_FULL_DATA');
+        } else if (actionName === 'SYNC_CASHFLOW') {
+            queue = queue.filter(q => q.action !== 'SYNC_CASHFLOW');
         }
 
         const item = {
@@ -58,6 +108,16 @@ const WG_SYNC = {
         await window.desktopAPI.writeLocalDB(folderPath, fullSnapshot);
     },
 
+    // บันทึกรายชื่อพนักงานทั้งหมดลง SQLite และ LocalStorage เพื่อใช้ล็อกอินตอนออฟไลน์
+    syncOfflineUsers: async function(offlineUsers) {
+        if (!Array.isArray(offlineUsers) || offlineUsers.length === 0) return;
+        localStorage.setItem('wg_offline_users_cache', JSON.stringify(offlineUsers));
+        if (window.desktopAPI && window.desktopAPI.sqlSyncUsers) {
+            const folderPath = WG_CONFIG.getLocalBackupFolder();
+            await window.desktopAPI.sqlSyncUsers(folderPath, offlineUsers);
+        }
+    },
+
     getQueue: function() {
         try {
             const data = localStorage.getItem(this.QUEUE_KEY);
@@ -67,7 +127,7 @@ const WG_SYNC = {
         }
     },
 
-    // 3. ขาขึ้น: ส่งข้อมูลที่ค้างอยู่ในคิวขึ้น Google Drive ทันที (1-2 วินาที)
+    // 3. ขาขึ้น: ส่งข้อมูลที่ค้างอยู่ในคิวขึ้น Google Drive ทันที (รวมข้อมูลล่าสุดจาก Drive ก่อนส่งเพื่อไม่ให้ทับของอีกเครื่อง)
     processQueue: async function() {
         if (this.isProcessing) return;
 
@@ -93,12 +153,39 @@ const WG_SYNC = {
         try {
             for (const item of queue) {
                 try {
+                    let payloadToSend = Object.assign({}, item.payload || {});
+
+                    // ก่อนส่งก้อนใหญ่หรือบัญชีกะ ให้ดึงของล่าสุดบน Drive มารวมก่อน เพื่อป้องกันการเขียนทับรายการของเครื่องอื่น
+                    if (item.action === 'SYNC_FULL_DATA' || item.action === 'SYNC_CASHFLOW') {
+                        try {
+                            const pullRes = await fetch(WG_CONFIG.GOOGLE_SCRIPT_URL, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                                body: JSON.stringify({ action: 'FETCH_ALL_DATA' })
+                            });
+                            const driveData = await pullRes.json();
+                            if (driveData && driveData.status === 'success') {
+                                if (item.action === 'SYNC_FULL_DATA' && Array.isArray(payloadToSend.reservations)) {
+                                    const mergedRes = this.mergeArrayById(payloadToSend.reservations, driveData.reservations, 'booking_id');
+                                    payloadToSend.reservations = mergedRes;
+                                    localStorage.setItem('wg_all_reservations', JSON.stringify(mergedRes));
+                                }
+                                const localCf = payloadToSend.cashflow_ledger || JSON.parse(localStorage.getItem('wg_cashflow_ledger') || '[]');
+                                const mergedCf = this.mergeCashflowSafe(localCf, driveData.cashflow_ledger);
+                                payloadToSend.cashflow_ledger = mergedCf;
+                                localStorage.setItem('wg_cashflow_ledger', JSON.stringify(mergedCf));
+                            }
+                        } catch (mergeErr) {
+                            console.log('Pre-push merge skipped:', mergeErr);
+                        }
+                    }
+
                     const response = await fetch(WG_CONFIG.GOOGLE_SCRIPT_URL, {
                         method: 'POST',
                         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                         body: JSON.stringify({
                             action: item.action,
-                            payload: item.payload,
+                            payload: payloadToSend,
                             audit_log: item.audit_log
                         })
                     });
@@ -115,7 +202,7 @@ const WG_SYNC = {
         }
     },
 
-    // 4. ขาลง: ดึงรายการจองออนไลน์ใหม่จาก Google Drive
+    // 4. ขาลง: ดึงรายการจองและสมุดบัญชีกะล่าสุดจาก Google Drive มารวมเข้าเครื่อง (ทุก 20 วินาที)
     pullUpdatesFromDrive: async function() {
         if (!this.canPullFromDrive()) return;
         if (!navigator.onLine || !WG_CONFIG.GOOGLE_SCRIPT_URL || WG_CONFIG.GOOGLE_SCRIPT_URL.includes('วางลิงก์')) return;
@@ -130,11 +217,24 @@ const WG_SYNC = {
             const data = await res.json();
             if (data.status !== 'success' || !this.canPullFromDrive()) return;
 
+            if (Array.isArray(data.offline_users)) {
+                await this.syncOfflineUsers(data.offline_users);
+            }
+
             const localRes = JSON.parse(localStorage.getItem('wg_all_reservations') || '[]');
             const driveRes = Array.isArray(data.reservations) ? data.reservations : [];
+            const mergedRes = this.mergeArrayById(localRes, driveRes, 'booking_id');
 
-            if (driveRes.length > localRes.length) {
-                localStorage.setItem('wg_all_reservations', JSON.stringify(driveRes));
+            const localCf = JSON.parse(localStorage.getItem('wg_cashflow_ledger') || '[]');
+            const driveCf = Array.isArray(data.cashflow_ledger) ? data.cashflow_ledger : [];
+            const mergedCf = this.mergeCashflowSafe(localCf, driveCf);
+
+            const resChanged = JSON.stringify(localRes) !== JSON.stringify(mergedRes);
+            const cfChanged = JSON.stringify(localCf) !== JSON.stringify(mergedCf);
+
+            if (resChanged || cfChanged) {
+                if (resChanged) localStorage.setItem('wg_all_reservations', JSON.stringify(mergedRes));
+                if (cfChanged) localStorage.setItem('wg_cashflow_ledger', JSON.stringify(mergedCf));
                 if (data.settings) WG_CONFIG.saveSettings(data.settings);
                 if (data.bills) localStorage.setItem('wg_saved_bills', JSON.stringify(data.bills));
                 await this.writeBackupToDisk();
@@ -142,6 +242,7 @@ const WG_SYNC = {
                 if (typeof onDateChange === 'function') onDateChange();
                 if (typeof renderAllReservationsTable === 'function') renderAllReservationsTable();
                 if (typeof renderRoomGrid === 'function') renderRoomGrid();
+                if (typeof renderCashflowReport === 'function') renderCashflowReport();
             }
         } catch (err) {
             console.log('Background pull skipped');
@@ -149,8 +250,6 @@ const WG_SYNC = {
             this.isPulling = false;
         }
     },
-
-
 
     updateSyncBadge: function(state) {
         const badge = document.getElementById('sync-status-badge');
@@ -201,7 +300,6 @@ const WG_PRINT_QUEUE = {
     isFetching: false,
     isPrinting: false,
 
-    // ตรวจสอบว่าเครื่องนี้ถูกติ๊กตั้งค่าเป็น "เครื่องหลักรับคิวพิมพ์" หรือไม่
     isMainHost: function() {
         let saved = localStorage.getItem('wg_is_main_print_host');
         if (saved === null) {
@@ -211,7 +309,6 @@ const WG_PRINT_QUEUE = {
         return saved === 'true';
     },
 
-    // ดึงรายการค้างพิมพ์ (PENDING) จาก Cloud มาอัปเดตปุ่มบนแถบบนสุด (เฉพาะเครื่องหลัก)
     fetchQueue: async function() {
         if (!this.isMainHost()) {
             this.updateTopButtonUI();
@@ -238,7 +335,6 @@ const WG_PRINT_QUEUE = {
         }
     },
 
-    // อัปเดตปุ่มบนแถบบนสุด (#wg-top-pq-btn) และป้ายในหน้า work-hub
     updateTopButtonUI: function() {
         const topBtn = document.getElementById('wg-top-pq-btn');
         const isHost = this.isMainHost();
@@ -264,7 +360,6 @@ const WG_PRINT_QUEUE = {
         }
     },
 
-    // สร้างหน้าต่างจัดการคิวพิมพ์ (Modal) อัตโนมัติในทุกหน้า
     ensureModalDOM: function() {
         if (document.getElementById('wg-pq-modal-overlay')) return;
         const overlay = document.createElement('div');
@@ -460,3 +555,6 @@ window.addEventListener('DOMContentLoaded', () => {
         WG_PRINT_QUEUE.fetchQueue();
     }, 1500);
 });
+```[cite: 1, 2]
+
+หมายเหตุเล็กน้อยก่อน
